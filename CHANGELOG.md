@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.2](https://github.com/Project-Colony/Eidos/compare/v1.24.1...v1.24.2) (2026-12-04)
+
+
+### Fixes
+
+* **deps:** bump the cargo-minor group with 8 updates ([#151](https://github.com/Project-Colony/Eidos/issues/151)) ([22a8c05](https://github.com/Project-Colony/Eidos/commit/22a8c05219dd80f8c28168abca6dc2de15d636c1))
+
 ## [1.24.1](https://github.com/Project-Colony/Eidos/compare/v1.24.0...v1.24.1) (2026-11-24)
 
 
