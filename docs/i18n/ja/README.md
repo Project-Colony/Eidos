@@ -1,75 +1,81 @@
-<!-- eidos-i18n: source=README.md sha=8ba0ea0b59cd78f1daad087b34ac73ba4779f717 -->
+<!-- eidos-i18n: source=README.md sha=38e5a9b2ca920843d915c64d86cd6b89d8719221 -->
 
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-512.png">
-  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Eidos" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-1024.png">
+  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Eidos のロゴ: 横棒が途切れた E と、その隣の中空の菱形" width="280">
 </picture>
 
-**ゲームフォルダに一切触れない、ネイティブ Linux の MOD マネージャ。**
+# Eidos
+
+ネイティブな Linux の MOD マネージャです。
+Mod Organizer 2 と同じように動き、ゲームフォルダには一切書き込みません。
+
+[![Latest release](https://img.shields.io/github/v/release/Project-Colony/Eidos?label=release&color=801f2c)](https://github.com/Project-Colony/Eidos/releases/latest)
+[![CI](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-801f2c)](../../../LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-801f2c)](#インストール)
+[![Colony app: system](https://img.shields.io/badge/Colony-system-801f2c)](https://github.com/Project-Colony/Colony)
+
+[インストール](#インストール) | [Steam の起動オプション](#steam-の起動オプション) | [対応ゲーム](#対応ゲーム) | [ドキュメント](docs/README.md) | [翻訳](#翻訳) | [プライバシー](#プライバシー) | [リリース](https://github.com/Project-Colony/Eidos/releases)
 
 </div>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](../../../LICENSE)
-[![Colony app](https://img.shields.io/badge/Colony-system-purple)](https://github.com/Project-Colony/Colony)
-[![Platforms](https://img.shields.io/badge/platforms-linux-lightgrey)](#インストール)
+Linux では、Mod Organizer 2 は Wine の上で動きます。Limo はゲームフォルダに
+リンクを書き込み、Fluorine-Manager はシステム上のどのプログラムからも見える
+MOD のビューをマウントします。Eidos は、起動ごとに MOD の統合ビューを組み立てる
+ネイティブのプログラムです。ゲームのプロセスだけが見えるマウント名前空間の中の、
+FUSE マウントです。ゲームフォルダには何もコピーされないので、クラッシュしても
+片付けるものは残りません。Eidos には Skyrim、Fallout、Oblivion、Morrowind、
+Starfield、Enderal のゲーム定義があり、Stellar Blade、Stardew Valley、
+7 Days to Die、Crimson Desert の定義もあります。
 
-Eidos は、Windows で Mod Organizer 2 が Bethesda のゲームに与えるものを Linux で
-与えます。起動ごとに作られる、MOD の統合ビューです。Windows API のフックの代わりに
-Linux のマウント名前空間と FUSE を使い、マネージャは Wine なしで動きます。ゲーム
-フォルダには何もコピーされないので、あとで片付けるものもありません。Eidos には
-Stellar Blade、Stardew Valley、7 Days to Die、Crimson Desert の定義もあります。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/screenshots/main-window.png">
+  <img src="../../../assets/screenshots/main-window-light.png" alt="Skyrim Special Edition のインスタンスを開いた Eidos のメインウィンドウ。左: 優先度順の MOD 一覧。Essentials、User Interface、Gameplay という色付きのセパレーターでまとめられ、一番下に Overwrite の行があります。右: ロード順を表示する Plugins タブ。各プラグインの MOD インデックスと Sort with LOOT ボタンがあります。" width="100%">
+</picture>
 
-Steam 版では、ゲームの起動オプションから Eidos を実行します。Heroic や Legendary
-の GOG 版と Epic 版では、ラッパーとして実行します。ゲームは常に、そのコピーを
-持つストア経由で起動します。Eidos が自分で Proton を使って起動することはありません。
-
-```
-Steam ──> eidos-gui %command% ──> [ private namespace ]
-                                  │  mods ⊕ game  ──> what the game sees
-                                  └─ dies with the game; the install stays pristine
-```
-
-> **状況:** Skyrim SE は Eidos 越しに日常的に遊ばれています。SKSE、script
-> extender のプリローダ、Creation Club、LOOT で並べ替えたロード順、プロファイル
-> ごとのセーブがそろっています。実際のプレイで実証済みのゲーム系列は今のところ
-> 一つです。ほかに Bethesda のゲーム 10 本とそれ以外の 4 本が組み込み済みで、
-> テスターを待っています。
+> [!NOTE]
+> 作者は Eidos 越しに Skyrim SE を毎日遊んでいます。SKSE、script extender の
+> プリローダ、Creation Club、LOOT で並べ替えたロード順、プロファイルごとの
+> セーブがそろった環境です。実際のプレイで実証済みのゲーム系列は、今のところ
+> これだけです。ほかに Bethesda のゲーム 10 本とそれ以外の 4 本が組み込み済みで、
+> テスターを必要としています([対応ゲーム](#対応ゲーム)を参照)。それらのゲーム
+> での結果は [issue トラッカー](https://github.com/Project-Colony/Eidos/issues) に
+> 書いてください。
 
 ## なぜ Eidos か
 
-統合ビューは、ゲームのプロセスツリーだけが見えるプライベートなマウント名前空間の
-中にマウントされます。ほかのプログラム、二本目のゲームも含めて、それを見ることは
-なく、そのための許可も要りません。ゲームが終了したり強制終了されたり、マシンの電源が
-落ちたりすると、名前空間はプロセスとともに消え、インストール先は元のままです。
-
-プロファイルは、それぞれ自分の MOD 一覧、プラグインの順序、INI、セーブを持ちます。
-起動時にプラグインのファイルとセーブのフォルダがゲーム自身のパスへ bind-mount
-されるので、ゲームがそこへ書いたものはプロファイルに着地します。プロファイルを
-切り替えれば、そのすべてが切り替わります。
-
-Eidos に必要なものは、setuid のヘルパも、システムのデーモンも、`sudo setcap` も、
-`/etc/fuse.conf` の編集もありません。FUSE デーモンはあなたのユーザーで 1 回の起動の
-間だけ動き、ゲームとともに終了します。インストールするプログラムは一つ、設定する
-Steam の起動オプションも一つです。
-
-実行のたびに、Eidos はプラグイン一覧のスナップショットを保存します。クラッシュで
-一覧が壊れたら、Diagnostics がそのスナップショットと比べ、Restore the pre-session
-order で元の順序に戻せます。ロード順を消してしまう取り込みは、理由を添えて
-拒否されます。
-
-Test run は、プロファイルの MOD ありで、MOD なしで、または選択した MOD のうち有効なものとそのマスター
-だけでゲームを起動します。その実行のセーブ、INI の変更、プラグインの状態、
-Overwrite の出力、そのほかの My Games のファイル(ログを含む)は
-`<instance>/test-run/` に入ります。ゲームが終了すると、Eidos はこの 5 つのグループを
-並べ、それぞれを残すか捨てるかを選べます。Wine のレジストリなど、それ以外の書き込みは
-いつもの場所に行きます。Diagnostics の Find the mod behind a problem は、疑わしい MOD
-の半分とそれに必要なマスターを足して Test run を繰り返します。毎回、問題が起きたかを
-答えると、Eidos は容疑者を絞り込み、MOD か、互いのマスターを必要とする MOD の組を
-特定します。容疑者が 200 個なら、実行は約 8 回です。始める前に一覧で選んだ有効な MOD は、
-どの段階でもオンのままです。詳細は [テスト実行](docs/guide/usage.md#テスト実行) と
-[問題の原因になっている MOD を見つける](docs/guide/usage.md#問題の原因になっている-mod-を見つける) に。
+- 統合ビューは、ゲームのプロセスツリーだけが見えるプライベートなマウント名前空間
+  の中にあります。ほかのプログラムは、二本目のゲームも含めて、本物のゲーム
+  フォルダを見ます。ゲームが終了したり強制終了されたり、マシンの電源が落ちたり
+  すると、名前空間はプロセスとともに消えます。
+- プロファイルはそれぞれ自分の `modlist.txt`、`plugins.txt`、`loadorder.txt`、
+  INI、セーブを持ち、`mods/` フォルダは全プロファイルで一つを共有します。
+  起動時に、プロファイルのプラグインファイルとセーブフォルダがゲーム自身の
+  パスへ bind-mount されるので、プロファイルを切り替えると、ロード順とセーブが
+  一緒に切り替わります。
+- Eidos は setuid のヘルパもシステムのデーモンもインストールせず、
+  `sudo setcap` も `/etc/fuse.conf` の編集も必要としません。FUSE デーモンは
+  あなたのユーザーで 1 回の起動の間だけ動き、ゲームとともに終了します。
+- 実行のたびに、Eidos はロード順のスナップショットを保存します。クラッシュで
+  `plugins.txt` が壊れたら、Diagnostics タブがそれをスナップショットと比べ、
+  *Restore the pre-session order* で元の順序に戻せます。ゲームがすべての
+  プラグインをオフにした `plugins.txt` を残した場合、Eidos はプロファイルの
+  ロード順を保ち、その理由を表示します。
+- *Test run* は、プロファイルの MOD ありで、MOD なしで、または選択した MOD の
+  うち有効なものとそのマスターだけでゲームを起動します。その実行のセーブ、
+  INI の変更、プラグインの状態、Overwrite の出力、ログは
+  `<instance>/test-run/` に入り、ゲームが終了したらグループごとに残すか捨てるか
+  を選べます。それ以外の書き込み(Wine のレジストリなど)はリダイレクトされません
+  ([テスト実行](docs/guide/usage.md#テスト実行))。
+- Eidos は読み取り専用の層をマウント時に一度だけ索引化するので、ファイルの
+  検索は MOD フォルダごとの確認ではなく、ハッシュの引き一回で済みます。普通に
+  遊んでいる実際の Skyrim SE のインスタンスでは、これでセーブの読み込みが約
+  20 秒から 6-7 秒に、1 セッションのディレクトリ読み取りが 560 万回から
+  33.5 万回に減りました
+  ([internals/performance.md](../../../docs/internals/performance.md))。
 
 ### 他との比較
 
@@ -77,275 +83,310 @@ Overwrite の出力、そのほかの My Games のファイル(ログを含む)�
 |---|---|---|---|---|
 | マネージャがネイティブに動く | はい | いいえ、Wine の中の Windows アプリ | はい(Qt 移植) | はい |
 | ゲームディレクトリに触れない | はい、常に | はい | はい | いいえ、リンクが書き込まれる |
-| マウントが見える範囲 | ゲームだけ | ゲームだけ | システム全体 | 該当なし |
+| 統合ビューが見える範囲 | ゲームだけ | ゲームだけ | システム全体 | 該当なし |
 | クラッシュ後の後片付け | 不要 | 不要 | 残留マウントの復旧 | 手動で解除 |
 | root MOD(ENB、プリローダ) | はい、ネイティブ | プラグインが必要 | プラグインが必要 | 一部 |
 | 必要な権限 | なし | なし | `/etc/fuse.conf` の編集 | なし |
 
-### 速さ
+[project/landscape.md](../../../docs/project/landscape.md) には、Linux での
+あらゆる方式を並べた、より長い表があります。
 
-| | 以前 | 現在 |
-|---|---|---|
-| セーブの読み込み | 約 20 秒 | 6-7 秒 |
-| 1 セッションのディレクトリ読み取り | 560 万 | 33.5 万 |
+## Mod Organizer 2 と同じように動く
 
-セル移動は即座です。ファイルを一つ探すのに以前は 50 個の MOD を順に問い合わせ、
-フォルダを一つ列挙するのにそれを 50 回繰り返していました。いまは読み取り専用の層を
-マウント時に一度だけ索引化するので、ファイルの検索はハッシュの引き一回で済み、
-フォルダの統合した一覧もマウント時に一度だけ計算されます。数値はベンチマークでは
-なく、普通に遊んでいる実際のインスタンスで計測したものです:
-[internals/performance.md](../../../docs/internals/performance.md)。
+メインウィンドウは MO2 と同じ 2 ペイン構成です。左の MOD 一覧は優先度順で、
+一覧の下にある MOD ほど、上の MOD とのファイル競合に勝ちます。一番下の
+Overwrite の行は、そのすべてに勝ちます。ここには、ゲームやツールが統合ビュー
+越しに書いたファイルが入ります。右のペインには、ロード順を表示する Plugins
+タブと、Data、Conflicts、Overwrite、Archives、Saves、Downloads、Diagnostics
+の各タブがあります。プロファイル、セパレーター、カテゴリ、初回起動ウィザードは
+MO2 と同じように動きます。
 
-### 先行事例と謝辞
+Eidos は MO2 自身のファイルを読み書きするので、MO2 の環境はそのまま引き継げます:
 
-- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) と
-  [usvfs](https://github.com/ModOrganizer2/usvfs): Eidos が再現する意味論と、
-  その同等性を突き合わせて調べたコードベース
-- [LOOT](https://loot.github.io/): 並べ替えのエンジン、libloot 経由
-- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager)、
-  [Limo](https://github.com/limo-app/limo) をはじめとする Linux のマネージャ群。
-  これを解決してほしいコミュニティが存在することを示しています
+- CLF3 や Jackify でインストールした Wabbajack のリスト、またはほかの MO2
+  インスタンスは、Eidos のポータブルインスタンスとして開きます。Eidos はその
+  `mods/` フォルダ、各 `profiles/<name>/modlist.txt`、プラグイン一覧を読み、
+  `ModOrganizer.ini` はそのまま残します。
+- Eidos は MOD の `meta.ini` をその場で編集し、変更しないキーは 1 バイトも
+  変えずに残すので、MO2 から来たバージョン、Nexus の ID、カテゴリ、Endorse の
+  状態は変わらずに戻ってきます。
+- 隠したファイルには MO2 と同じ `.mohidden` の接尾辞が付き、カテゴリのカタログは
+  MO2 の `categories.dat` と `nexuscatmap.dat` で、Nexus からのダウンロードには
+  それぞれ MO2 形式の `.meta` ファイルが隣に置かれます。
+- プロファイルメニューの *Import from MO2* は、MO2 のプロファイルの MOD の順序と
+  ロード順を引き継ぎます(端末では `eidos import <game> <mo2-profile>`)。
+  Executables ダイアログの *Import from ModOrganizer.ini* は、Wabbajack の
+  リストや MO2 インスタンスのツールを追加します
+  (`eidos tool <game> import-mo2 --write`)。`eidos export` は MO2 の CSV 形式で
+  書き出します。
+
+## 起動の流れ
+
+```mermaid
+flowchart TB
+    accTitle: Eidos を通した起動の仕組み
+    accDescr: ストアが eidos-gui を起動し、eidos-gui が eidos play を実行します。eidos play はプライベートなマウント名前空間を作り、その中でゲームの Data パスに、Overwrite、MOD、ゲーム自身の Data フォルダからなる FUSE のユニオンを置きます。ゲームは統合ビューを読み、書き込みは Overwrite に入ります。ほかのプログラムには本物のゲームフォルダだけが見え、そこには何も書き込まれません。
+
+    STORE["Steam、Heroic または Legendary<br/>eidos-gui %command% またはラッパー"]
+    GUI["eidos-gui<br/>ウィンドウ、何もマウントしない"]
+    CLI["eidos play<br/>マウントし、ゲームを実行し、アンマウントする"]
+
+    subgraph NS["プライベートなマウント名前空間、起動ごとに一つ"]
+        subgraph STACK["Data のユニオン、上の層から順に"]
+            OW["Overwrite<br/>書き込み可能な層"]
+            MODS["有効な MOD<br/>優先度順、一番上が勝つ"]
+            BASE["ゲームの Data<br/>一番下の層"]
+        end
+        VIEW["統合ビュー<br/>FUSE、ゲーム自身の Data パスに"]
+        GAME["Proton とゲーム"]
+    end
+
+    DISK[("ディスク上のゲームフォルダ<br/>書き込まれない")]
+    OTHER["ほかのプログラム<br/>ファイルマネージャ、バックアップ、二本目のゲーム"]
+
+    STORE --> GUI
+    GUI -->|Run| CLI
+    CLI -->|作成| NS
+    OW ~~~ MODS ~~~ BASE
+    STACK --> VIEW
+    VIEW -->|提供| GAME
+    GAME -.->|新規と変更のファイル| OW
+    DISK -.->|bind mount| BASE
+    OTHER -->|これだけを見る| DISK
+
+    classDef outside fill:#f2e9d0,stroke:#6e5a3e,color:#2b1d0e
+    classDef eidos fill:#801f2c,stroke:#b87333,color:#f2e9d0
+    classDef layer fill:#e6d9b6,stroke:#801f2c,color:#2b1d0e
+    classDef write fill:#f0e0c8,stroke:#b87333,stroke-width:2px,color:#2b1d0e
+    classDef disk fill:#e6d9b6,stroke:#2b1d0e,stroke-width:2px,color:#2b1d0e
+    class STORE,OTHER,GAME outside
+    class GUI,CLI,VIEW eidos
+    class MODS,BASE layer
+    class OW write
+    class DISK disk
+    style NS fill:transparent,stroke:#9c6b3c,stroke-width:2px,stroke-dasharray: 6 4
+    style STACK fill:transparent,stroke:#9c6b3c
+```
+
+えんじ色の箱は Eidos の部品です。銅色の枠の Overwrite が、唯一の書き込み可能な
+層です。
+
+1. ストアがゲームのコマンドで `eidos-gui` を起動します。Steam ならゲームの起動
+   オプションから、Heroic や Legendary ならゲームのラッパーに設定した Eidos
+   からです。この時点では何もマウントされていません。
+2. *Run* が `eidos play` を起動し、`eidos play` がプライベートなマウント名前空間
+   を作ります。
+3. その中で `eidos play` は、ゲームの本物の Data フォルダを一番下の層として
+   インスタンスへ bind-mount し、統合ビューをゲーム自身の Data パスにマウント
+   します。Data フォルダの上に有効な MOD が優先度順に重なり、一番上に唯一の
+   書き込み可能な層として Overwrite が来ます。
+4. プロファイルのセーブとプラグインファイルは、ゲームのパスへ bind-mount され
+   ます。root MOD が必要とするときは、2 つ目のユニオンがゲームのルートを覆います。
+5. Proton とゲームは、ストアが渡したコマンドから名前空間の中で起動します。
+   Eidos が自分で Proton を使ってゲームを起動することはありません。ゲームが
+   終了すると、名前空間とそのマウントも一緒に消えます。
+
+[internals/architecture.md](../../../docs/internals/architecture.md) で、設計と
+FUSE を使う理由を説明しています。
 
 ## できること
 
-### MOD
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/conflicts-pane.png" width="100%" alt="Conflicts タブ: 競合している 7 つの MOD と、それぞれが競合ファイルのうちいくつに勝っているか。続いて選択中の MOD、Skyrim 202X の競合しているテクスチャファイル 8 個。それぞれに、勝っているか、Cathedral Landscapes または Majestic Mountains に負けているかが示されています。そしてアーカイブのメンバーの競合 1 件とその勝者"><br><sub>Conflicts: 競合している各ファイルと、それに勝つ MOD</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/executables-dialog.png" width="100%" alt="DynDOLOD を選択した Executables ダイアログ: パス、前提条件(Eidos 同梱の DLL 3 つと、見つからない .NET 10)、Overwrite のままの Capture output into、そして Pin to top、Hide from picker、Desktop shortcut の各ボタン"><br><sub>Executables: ツールの前提条件と出力の行き先</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/data-pane.png" width="100%" alt="Data タブ: 統合された Data フォルダのツリー。各フォルダとファイルを提供している MOD または Overwrite と、各行の Reveal、View、Hide ボタン"><br><sub>Data: ツリー表示の統合ビューと、各ファイルの出所の MOD</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/diagnostics-pane.png" width="100%" alt="問題が見つからなかった Diagnostics タブ: Freeze this version ボタンのあるゲームファイル、ウィンドウサイズ、FUSE パススルー、レコード上限を確認できなかった 9 個のプラグイン、マスター、Overwrite に残った生成ファイル、Rebuild prefix ボタンのある Proton のバージョン、どのプラグインも読み込まないアーカイブ、読み込まれた script extender のプラグイン 8 個、それぞれのカード"><br><sub>Diagnostics: 実行の前と後に確認する項目</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="../../../assets/screenshots/fomod-installer-top.jpg" width="100%" alt="2 ステップ中 1 ステップ目の FOMOD インストーラー: 1K、2K、4K テクスチャの選択、任意の追加 2 つ、選択中の項目のプレビュー画像とその説明"><br><sub>項目の画像と説明が出る FOMOD インストーラー</sub></td>
+  </tr>
+</table>
 
-Eidos は、単純なアーカイブ、FOMOD ウィザード、Wrye Bash の BAIN パッケージ、
-対応する OBMM スクリプトを含む OMOD コンテナをインストールし、それ以外は手動の
-ピッカーで扱います。root MOD(script extender のプリローダ、ENB、Engine Fixes)は、
-Root Builder プラグインもインストール先へのコピーも要らず、ネイティブに動きます。
-個々のファイルを隠す、セパレーターで MOD をまとめる、選択を目的の位置へ移す、MOD
-ごとにメモとカテゴリを持つ、MO2 のプロファイルを取り込む、といったことができます。
+### MOD とプラグイン
 
-一覧は MO2 と同じように動きます。任意の 8 列とその並べ替え、カテゴリやソースに
-よるグループ化、ダブルクリックの操作、入力でのジャンプ、復元するまで何もしない
-MOD ごとのバックアップ、そしてこのゲームが読み込まない構造の MOD や別のゲーム用に
-ダウンロードされた MOD へのフラグ。フィルターは、Nexus の状態(Endorse 済み、
-Track 中、更新あり)、メモ、隠しファイル、内容の種類(プラグイン、アーカイブ、
-テクスチャ、メッシュ、スクリプト、サウンドなど)で MOD を選びます。ファイル
-ツリーでは、フォルダの作成、名前の変更、削除、ファイルを開く操作ができ、何も
-起動せずに画像とテキストをプレビューできます。
+- Eidos は、単純なアーカイブ、FOMOD ウィザード、Wrye Bash の BAIN パッケージ、
+  対応する OBMM スクリプトを含む OMOD コンテナをインストールし、それ以外は手動
+  のピッカーで扱います。FOMOD の MOD を再インストールまたは更新すると、前回の
+  インストール時の回答が入った状態でウィザードが開きます。
+- root MOD(script extender のプリローダ、ENB、Engine Fixes)は、Root Builder
+  プラグインなしで動きます。
+- ロード順には、LOOT による並べ替え、ゲームが計算するとおりの MOD インデックス、
+  マスター欠落の警告が組み込まれており、DLC と Creation Club の内容は管理外の
+  行として表示されます。LOOT が dirty と示したプラグインは、xEdit の
+  QuickAutoClean で、その場ではなく `Cleaned plugins` MOD の中にクリーニング
+  されます。
+- Ctrl+Z と Ctrl+Shift+Z で、MOD 一覧とロード順の変更を取り消し、やり直せます。
+  Skyrim と Fallout 4 のセーブでは、プロファイルの新しい方から 3 つのセーブの
+  どれかが使う MOD を無効化または削除するとき、先に確認が出てプラグイン名が
+  示されます。
 
-Ctrl+Z と Ctrl+Shift+Z で、MOD 一覧とロード順の変更を取り消し、やり直せます。
-プロファイルの新しい方から 3 つのセーブのどれかが使う MOD を無効化または削除する
-ときは、先に確認が出て、プラグイン名が示されます(Skyrim と Fallout 4 のセーブ)。
-FOMOD の MOD を再インストールまたは更新すると、前回のインストール時の回答が入った
-状態でウィザードが開きます。MOD の information は、その MOD が必要とする MOD と、
-その MOD を必要とする MOD を、有効なプラグインのマスターから読んで並べます。
+MOD 一覧の列、フィルター、マウス操作は [usage.md](docs/guide/usage.md#mod-一覧)
+に、ウィンドウの各タブは [タブ](docs/guide/usage.md#タブ) にあります。
 
-### プラグイン
+### インスタンスとプロファイル
 
-ロード順には、LOOT による並べ替えが組み込まれています。ほかにも、ゲームが計算する
-とおりの MOD インデックス、マスター欠落の警告、そして DLC と Creation Club の内容が
-管理外の行として表示されます。ヘッダーには、各インデックス空間(full、medium、
-light)で使ったスロット数が出ます。プラグインにカーソルを合わせると、作者、説明、
-ヘッダーのバージョンが出ます。Skyrim 系のエンジンでは、同名の INI をゲームが読み込む
-プラグインに印が付きます。
-
-LOOT が dirty と示したプラグインは、xEdit の QuickAutoClean で、その場ではなく
-`Cleaned plugins` MOD の中にクリーニングされます。Flag as light, into a new mod は
-プラグインの light コピーを書き、新しい方のセーブのどれかがそのプラグインを full
-プラグインとして読み込んでいる場合は拒否します(Skyrim と Fallout 4 のセーブ)。
-
-### インスタンス
-
-インスタンスはグローバルで `~/.local/share/Colony/Eidos/instances/` の下に置かれるか、
-ポータブルで、好きな場所(2 台目のドライブやゲーム用パーティション)にある自己完結
-したフォルダです。MO2 のように移動でき、独立しています。ポータブルインスタンスは
-セッションをまたいで記憶されます。GUI、Steam からの起動、すべての CLI コマンドが、
-最後に使ったものに従い、ゲーム ID を取る場所では、どのコマンドもフォルダを取れます。
-詳細は [usage.md](docs/guide/usage.md#インスタンス-グローバルとポータブル) に。
-
-インスタンスは、インスタンス内にあるゲームフォルダのコピーからゲームを動かすことも
-できます。Eidos が Wabbajack のリストを初めて開くと、そのリスト自身のコピーを使います。
-`ModOrganizer.ini` が指すフォルダがあればそれを、なければ `Stock Game` か `Game Root`
-フォルダを使います。Diagnostics の Game files カードにある Freeze this version は、
-ストアのインストールを `<instance>/Stock Game` にコピーするので、ストアの更新で
-ゲームが動かすファイルが変わることはなくなります。両方のフォルダがブロックを共有
-できる 1 つのファイルシステム(btrfs や XFS など)にあるときは、コピーはストアの
-インストールとブロックを共有します(reflink)。ext4 や、2 つのファイルシステムを
-またぐ場合は完全なコピーになり、先にサイズと空き容量が表示されます。ゲームは今も
-ストアが起動します。Return to the store version と Delete the copy で元に戻せ、
-端末では
-`eidos stock-game <instance> [use <folder> | store | freeze [--yes] | delete --yes]`
-で同じことができます。Morrowind と、`bUseMyGamesDirectory=0` の Oblivion は、コピー
-からは動かせません。詳細は
-[usage.md](docs/guide/usage.md#ゲームファイル-ストアのインストールかコピーか) に。
-
-### プロファイル
-
-各プロファイルは、自分の MOD の順序、プラグインの状態、INI、セーブを持ちます。
-セーブは解析されて現在のプラグインと比べられ、セーブが必要とするものを有効にする
-ボタンがあり、セッションのたびに Steam Cloud 用にプレフィックスへコピーし戻されます。
-Steam Cloud が別のデバイスから持ってきたセーブや、Eidos なしの起動がプレフィックスに
-残したセーブは、Saves タブに一覧されます。Import でプロファイルにコピーされ、
-プロファイルがすでに使っている名前のセーブは、置き換えられずに新しい `orphan-` 名で
-入ります。
-
-プロファイルは、そのゲームとツールの実行に対する起動変数とラッパー(INI エディタで
-1 行に 1 つ、`env=NAME=value` と `wrapper=command`)を持てます。Skyrim SE、
-Enderal SE、Fallout 4 では、Diagnostics の Display カードが、プロファイルの INI
-コピーにウィンドウのサイズとモードを設定します。Backups はプロファイルの INI の
-復元ポイントを保持し、Eidos は BethINI Pie の実行のたびにその前に 1 つ作ります。
-プロファイルのデスクトップショートカットは、ゲームをそのストア経由で起動します。
-`eidos sessions` は記録された実行を一覧し、一つを現在の状態と比べます。
+- インスタンスはグローバルで `~/.local/share/Colony/Eidos/instances/` の下に
+  置かれるか、ポータブルです。ポータブルなら、MO2 のポータブルインスタンスと
+  同じく、好きな場所に置いて移動できる自己完結したフォルダです。ウィンドウ、
+  Steam からの起動、すべての CLI コマンドは最後に使ったインスタンスを使い、
+  どのコマンドもゲーム ID の代わりにインスタンスのフォルダを取れます
+  ([usage.md](docs/guide/usage.md#インスタンス-グローバルとポータブル))。
+- セーブはプロファイルに属します。Skyrim と Fallout 4 のセーブでは、Eidos が
+  各セーブを現在のプラグインと比べ、セーブが必要とするものを有効にするボタンを
+  出します。セッションのたびに、新しいセーブは Steam Cloud 用にプレフィックスへ
+  コピーし戻されます。
+- インスタンスは、ゲームフォルダのコピーからゲームを動かせます。Wabbajack の
+  リスト自身のコピーか、*Freeze this version* が作るコピーです。これで
+  ストアの更新が、ゲームが動かすファイルを変えることはなくなります
+  ([usage.md](docs/guide/usage.md#ゲームファイル-ストアのインストールかコピーか))。
+- プロファイルは、そのゲームとツールの実行に対する起動変数とラッパーを持てます。
+  *Backups* は MOD 一覧、ロード順、INI の復元ポイントを保持します。
+  `eidos sessions` は記録された実行を一覧し、一つを現在の状態と比べます。
+- Eidos 1.18.4 以前は、ファイルを `~/.config/eidos/`、`~/.local/share/eidos/`、
+  `~/.local/state/` に置いていました。新しいバージョンの最初の起動で、それらは
+  [プライバシー](#プライバシー) に挙げた Colony のフォルダへ移されます
+  ([internals/paths.md](../../../docs/internals/paths.md#moving-off-the-old-layout))。
 
 ### Nexus
 
-アカウントをつなぐと、Mod Manager Download のリンクを受け取り、更新を確認し、作者と
-そのプロフィールを見られます。各 MOD は、そのファイルの取得元の Nexus ドメインで確認、
-Endorse、リンクされるので、Enderal SE のインスタンスにある Skyrim SE の MOD は
-Skyrim SE のサイトのままです。更新は、作者が Nexus に設定した後継ファイルの連鎖を
-たどり、MOD のフォルダを新しいファイルで置き換え(古いもののバックアップを提案
-します)、優先度と有効状態を保ち、インストール時に保存した FOMOD の回答を再生します。
-`eidos nexus update <instance> --apply` は、プレミアムアカウントなら端末で同じことを
-行い、無料アカウントならファイルのページを表示します。Track と Endorse は MOD の
-メニューにあり、更新確認のたびに Nexus アカウントと同期されます。MOD の information
-には、説明と変更履歴をプレーンテキストで見せる Nexus page タブがあり、General タブ
-の末尾には、直近の更新で何が変わったかが出ます。追加、削除、サイズ変更されたファイル、
-追加または削除されたマスターです。Install downloads when they finish(Preferences,
-Nexus。既定ではオフ)は、ウィンドウが開いている間、ダウンロードが終わるとすぐに
-インストールします。
-
-コレクションは、そのレシピから、再開できる進捗と、未対応の手順についての明示的な
-レポートとともにインストールされます。照合は元のファイルを厳密に確認し、不完全な
-古いメタデータは未検証のままです。コレクションのペインは、ゲーム向けに公開された
-コレクションを閲覧と検索でき、インストール済みのコレクションに新しいリビジョンが
-あるときを示し、無料アカウントには足りないファイルを 1 ページずつ案内します。
-ドラッグでコレクションの順序の規則が崩れると、Diagnostics がそれを告げ、Restore
-collection order が MOD を元に戻します。Downloads タブは、アーカイブの絞り込み、
-並べ替え、非表示、削除を行います。Offline モード(Preferences, Nexus)は、Nexus への
-アクセスと 1 日 1 回のリリース確認を止めます。
+- ブラウザで Nexus にサインインすると、Eidos はサイトの Mod Manager Download の
+  リンクを受け取り、更新を確認し、作者を表示できます。
+  `eidos nxm --register`(`install.sh` が代わりに実行します)で、Eidos が
+  `nxm://` のハンドラになります。
+- 更新は、作者が Nexus に設定した後継ファイルの連鎖をたどり、MOD のフォルダを
+  新しいファイルで置き換えます。古いもののバックアップも提案されます。MOD は
+  優先度と有効状態を保ち、インストール時に保存した FOMOD の回答が再生されます。
+- コレクションは、そのレシピから、再開できる進捗と、Eidos が対応していない手順の
+  レポートとともにインストールされます。無料アカウントでは、Eidos が足りない
+  必須ファイルの Nexus ページを順に開き、あなたがページのダウンロードボタンを
+  押します
+  ([usage.md](docs/guide/usage.md#nexus-のコレクションをインストールする))。
+- *Offline mode*(Preferences, Nexus)は、Nexus へのアクセスと 1 日 1 回の
+  リリース確認を止めます。
 
 ### ツール
 
-xEdit、BodySlide、DynDOLOD などの MOD ツールは、ゲームの Wine プレフィックス
-(Steam の Proton プレフィックス、または Heroic が用意したもの)の中で、統合ビュー
-越しに動きます。ツールにはあなたの MOD が見え、出力は Overwrite に入り、ワン
-クリックでその出力が本物の MOD になります。Skyrim SE では、Eidos は SSEEdit、SSEEdit
-QuickAutoClean、PGPatcher、Pandora、Nemesis、FNIS、BodySlide、DynDOLOD、TexGen、
-xLODGen、Synthesis、BethINI Pie を、ゲームフォルダ、MOD の中、またはゲームの隣に
-置いたツールフォルダから見つけ、それぞれに必要なランタイムを用意します。ほかの
-ゲームには、それぞれの一覧があります。Pandora、Nemesis、FNIS、BodySlide、Synthesis は、
-出力を名前付きの MOD(`Nemesis Output` など)に書きます。
+- xEdit、BodySlide、DynDOLOD などの MOD ツールは、ゲームの Wine プレフィックス
+  (Steam の Proton プレフィックス、または Heroic が用意したもの)の中で、統合
+  ビュー越しに動きます。ツールが書いたものは Overwrite に入り、*Create mod...*
+  でそれを新しい MOD に移せます。
+- Skyrim SE では、Eidos は SSEEdit、SSEEdit QuickAutoClean、PGPatcher、Pandora、
+  Nemesis、FNIS、BodySlide、DynDOLOD、TexGen、xLODGen、Synthesis、BethINI Pie
+  を、ゲームフォルダ、MOD の中、またはゲームの隣に置いたツールフォルダから
+  見つけ、それぞれに必要なランタイムを用意します。ほかのゲームには、それぞれの
+  一覧があります。
+- ツールの前提条件をインストールするまで、何もダウンロードされません。リリース
+  バンドルには、Microsoft の Visual C++ 2015-2022 と .NET 8 Desktop Runtime の
+  インストーラー、そして .NET 10 ランタイムが入っています。バンドルがない場合、
+  Eidos は同じファイルを Microsoft からダウンロードし、どれも Eidos に組み込まれた
+  SHA-256 と照合します。
 
-リリースバンドルには、Microsoft の Visual C++ 2015-2022 と .NET 8 Desktop Runtime の
-インストーラー、そして .NET 10 ランタイムが入っています。Eidos はそれらのインストーラー
-で `vcrun2022` と .NET 8 を、winetricks なしでインストールし、バンドルがなければ
-同じファイルを Microsoft からダウンロードします。どれも Eidos に組み込まれた SHA-256
-と照合されます。Synthesis には .NET 10 SDK が使われます。300 MB のダウンロードで、
-バンドルには入っていません。そのほかの前提条件(.NET Framework 4.8、XACT、古い .NET
-のバージョン)は、今も winetricks を通ります。ツールの前提条件のインストールを頼む
-まで、何もダウンロードされません。
-
-使うツールはピン留めし、使わないものは隠し、ツールが独立した Steam アプリのときは
-専用の Steam AppID を与え、Eidos を開かずに統合ビュー越しに起動する `.desktop`
-ショートカットを書けます。`eidos tool <game> import-mo2` は、リストのフォルダの
-`ModOrganizer.ini` にある実行ファイルを一覧し、`--write` でそれを追加します。Data
-タブの exe は、1 回だけ実行するかツールとして追加でき、`eidos tool <instance> run
---exe <path>` は端末から 1 つ実行します。Ask before playing をオンにすると、生成ツール
-の出力が古いとき、Run が先に確認します。
-
-Stop は、実行中のゲームやツールを終わらせます。File メニューは、ゲームのプレフィックスで
-winecfg、regedit、Wine のファイルエクスプローラー、Windows のアンインストーラーを
-実行します。Diagnostics の Rebuild prefix は、Steam が新しいものを作るようにプレ
-フィックスの名前を変え、何も削除しません。`eidos shell <instance>` は統合ビューの
-シェルを開くか、`--` の後に与えたコマンドを実行し、それが書いたものは Overwrite に
-入ります。
-
-ウィンドウがバックグラウンドにある間、Eidos は、ツールの実行、コレクションのインストール、
-pack や unpack、最後に実行中だったダウンロードが終わったとき、そして LOOT の並べ替えが
-失敗したときに、デスクトップ通知を送れます。Preferences の Notify the desktop when a
-long job ends でオンになります。既定ではオフです。
+各ツールのセットアップ、ランタイム、出力は [guide/tools.md](docs/guide/tools.md)
+にあります。
 
 ### Diagnostics
 
-Diagnostics タブは、欠落したマスター、孤立したアーカイブ、MOD 一覧のずれ、壊れた
-プラグインの組、そして実行後に script extender 自身のログが何を読み込んだと言って
-いるかを一覧します。次のことも報告します。
+Diagnostics タブは、欠落したマスター、どのプラグインも読み込まないアーカイブ、
+MOD 一覧のずれ、壊れたロード順を一覧し、実行後には script extender のログが
+読み込み済みとするプラグインも一覧します。ほかのカードは、ゲームのバージョンに
+対する script extender、Steam の起動オプション、Proton のバージョン、DLSS 用の
+`PROTON_ENABLE_NVAPI`、`enblocal.ini`、`vm.max_map_count`、直近のセッションの
+クラッシュログを確認します。全カードの一覧は
+[troubleshooting.md](docs/guide/troubleshooting.md#health-カード) にあります。
 
-- script extender が見つからない、またはゲームのバージョンと合っていない
-- 前回の正常な起動以降にゲームが変わった
-- Eidos を起動しない、または後ろに `%command%` がない Steam の起動オプション
-- プレフィックスを最後にセットアップした Proton より古い Proton、または Flatpak
-  Steam の Proton
-- DLSS 用の `PROTON_ENABLE_NVAPI` の欠落と、Community Shaders のフレーム生成を
-  止める排他的フルスクリーン
-- `LinuxVersion=true` のない `enblocal.ini`
-- 直近のセッションのクラッシュログと、そこに名前が出る MOD
-- 欠落または無効な Nexus の要件
-- 別のプログラム、または存在しないファイルを指す `nxm://` ハンドラ
-- ゲームに `plugins.txt` を無視させる `sTestFile` の行
-- Starfield で有効な `.esp` プラグイン、そして不正または対になっていない blueprint
-  プラグイン
-- パッチ対象の MOD に、ルーズファイルが負けているパッチ
-- script extender の Papyrus スクリプトのコピーが、extender 自身のものに勝っている MOD
-- 低い `vm.max_map_count` や open files の上限
-- Windows のファイルシステム上にあるゲームファイル
-- ゲームの Data フォルダではない BodySlide のデータパスと、Data に置くべき
-  `Overwrite/Root` 内のフォルダ
-- ツールを別のゲームフォルダへ向けているリストの `ModOrganizer.ini`
-- 存在しない、またはゲームの実行ファイルがないゲームのコピー
-
+*Find the mod behind a problem* は、容疑者の半分ずつで Test run を繰り返すので、
+容疑者が 200 個なら実行は約 8 回です
+([usage.md](docs/guide/usage.md#問題の原因になっている-mod-を見つける))。
 `eidos check <instance> [--json]` はウィンドウを要しないチェックを実行し、問題が
-あれば 1 で終了します。Copy report は、ホームフォルダを `~`、ユーザー名を `<user>`
-と書き換えたレポートをコピーします。Data タブの Save tree は、各ファイルの出所を
-添えた統合 Data ツリーを、同じ伏せ字処理をして書き出します。
+あれば 1 で終了します。*Copy report* は、ホームフォルダを `~`、ユーザー名を
+`<user>` と書き換えたレポートをコピーします。Data タブの *Save tree* は、各
+ファイルの出所を添えた統合 Data ツリーを、同じ伏せ字処理をして書き出します。
 
-置き換え時の保護、BSA/BA2 内のファイル競合、SKSE の静的診断、生成履歴とその制限に
-ついては、[整合性チェックと生成ファイル](../../../docs/internals/integrity.md)
-(英語)を参照してください。
+## 対応ゲーム
 
-### 自分のファイルを置く場所
-
-Eidos は、Colony ファミリのどのプログラムも使う配置を使います。あなたが選んだもの
-(設定、Nexus のセッション、インスタンスの一覧、自分で書いたゲームとアドオンの定義)は
-`~/.config/Colony/Eidos/` に、グローバルインスタンス、ツールのランタイム(ダウンロード
-したもの、または `install.sh` がバンドルからコピーしたもの)、セッションログは
-`~/.local/share/Colony/Eidos/` に、LOOT のマスターリストは `~/.cache/Colony/Eidos/`
-に置かれます。インスタンスの中では、`Stock Game` にゲームの凍結コピーが、`test-run/`
-にレビュー待ちの Test run が入ります。
-
-古い Eidos は、ファイルを `~/.config/eidos/`、`~/.local/share/eidos/`、
-`~/.local/state/` に置いていました。更新後の最初の起動がそれらを移し、ログにその旨を
-書き、古いディレクトリはそのまま残します。移行が完了するまでは、Eidos は古い
-ファイルを使い続けます。詳細は
-[internals/paths.md](../../../docs/internals/paths.md) に。
-
-### 対応ゲーム
-
-Skyrim SE/AE は実際のプレイで実証済みです。Fallout 4 も端から端まで組み込み済み
-です(F4SE の自動入れ替え、アーカイブ無効化、アスタリスク形式のロード順、LOOT、
-`.fos` のセーブ)。[guide/fallout4.md](docs/guide/fallout4.md) を参照してください。
-組み込み済みでテスターを探しているのは、Skyrim LE、Skyrim VR、Enderal SE、
-Fallout 4 VR、Fallout 3、Fallout NV、Starfield、Oblivion、Morrowind です。Fallout 3、
-Fallout NV、Oblivion、Morrowind はファイルの日付でプラグインを並べます。Eidos は
-プロファイルごとに順序を一つ保ち、ディスク上のファイルを変えずに、マウント内で
-それらの日付を見せます。
-
-ほかの 4 つのゲームも組み込み済みで、やはりテスターを探しています。Stellar Blade
-(`~mods` の Unreal `.pak` MOD)、Stardew Valley(SMAPI の MOD。SMAPI は別途インス
-トール)、7 Days to Die(ゲームの隣の `Mods/` フォルダ)、Crimson Desert です。
-Crimson Desert はコード MOD だけを扱います。`bin64` にある ASI プラグイン、ReShade、
-ローダー DLL です。PAZ グループにあるデータ MOD は未対応です。
+| ゲーム | 状況 | 備考 |
+|---|---|---|
+| Skyrim Special Edition と Anniversary Edition | 毎日プレイ中 | SKSE、プリローダ、Creation Club、LOOT |
+| Fallout 4 | 端から端まで組み込み済み、テスター募集 | F4SE の自動入れ替え、アーカイブ無効化、アスタリスク形式のロード順、LOOT、`.fos` のセーブ([guide/fallout4.md](docs/guide/fallout4.md)) |
+| Skyrim LE、Skyrim VR、Enderal SE、Fallout 4 VR、Starfield | 組み込み済み、テスター募集 | |
+| Fallout 3、Fallout NV、Oblivion、Morrowind | 組み込み済み、テスター募集 | ゲームはファイルの日付でプラグインを並べます。Eidos は日付をマウント内でだけ設定し、順序はプロファイルごとに一つです |
+| Stellar Blade | 組み込み済み、テスター募集 | `~mods` の Unreal `.pak` MOD |
+| Stardew Valley | 組み込み済み、テスター募集 | SMAPI の MOD。SMAPI は別途インストール。Proton 上の Windows 版のみ |
+| 7 Days to Die | 組み込み済み、テスター募集 | ゲームの隣の `Mods/` フォルダ |
+| Crimson Desert | 組み込み済み、テスター募集 | コード MOD のみ(`bin64` の ASI、ReShade、ローダー DLL)。PAZ のデータ MOD は未対応 |
 
 ゲームは TOML ファイル一つで、自分のものを再ビルドなしで
-`~/.config/Colony/Eidos/games/` に置けます:
-[internals/adding-games.md](../../../docs/internals/adding-games.md)。
+`~/.config/Colony/Eidos/games/` に置けます
+([internals/adding-games.md](../../../docs/internals/adding-games.md))。
 
 ## インストール
 
+必要なもの:
+
+- x86_64 Linux。リリースのバイナリには glibc 2.39 以降が必要です。
+- FUSE 3: `PATH` 上の `fusermount3` と、あなたのユーザーが開ける `/dev/fuse`。
+- MOD アーカイブ用の 7-Zip のバイナリ(`7z`、`7zz`、`7za` のいずれか)。
+- ストアが一度起動して Wine プレフィックスができている Proton のゲーム。Eidos は
+  [対応ゲーム](#対応ゲーム) にあるすべてのゲームの Steam 版を検出します。Heroic
+  や Legendary で動く、Skyrim SE の GOG 版と Epic 版、Fallout 3 と
+  Fallout: New Vegas の Epic 版、Stardew Valley の GOG 版も検出します。
+- 非特権のユーザー名前空間。カーネルの設定がそれを妨げている場合
+  (`kernel.unprivileged_userns_clone=0`、`user.max_user_namespaces=0`、または
+  AppArmor の `kernel.apparmor_restrict_unprivileged_userns=1`)、起動時のエラー
+  がその設定名を示し、それを変える `sudo sysctl` コマンドを出します。
+
+手順:
+
+1. Colony から Eidos をインストールするか、
+   [最新リリース](https://github.com/Project-Colony/Eidos/releases/latest)から
+   `eidos-linux-bundle.tar.gz` をダウンロードして展開し、`./install.sh` を実行
+   します([バイナリを直接ダウンロード](#バイナリを直接ダウンロード)を参照)。
+2. Steam でゲームを右クリックして Properties を開き、Launch Options に、下の表の
+   とおり Eidos の絶対パスと `%command%` を設定します。
+3. Play を押します。Eidos はそのゲームのインスタンスで開きます。MOD を
+   インストールし、LOOT で並べ替えたら、*Run* を押して統合ビュー越しにゲームを
+   起動します。
+
+| 構成 | 起動オプションまたはラッパー | ガイド |
+|---|---|---|
+| Colony | `~/.local/share/Colony/apps/Eidos/eidos-linux %command%` | [Colony 経由](docs/guide/install.md#colony-経由) |
+| リリースバンドル | `~/.local/bin/eidos-gui %command%`。`./install.sh --system` の後なら `/usr/local/bin/eidos-gui %command%` | [リリースバンドル](docs/guide/install.md#リリースバンドル) |
+| Arch のパッケージ | `/usr/bin/eidos-gui %command%` | [Arch](docs/guide/install.md#arch) |
+| `just install` でソースからビルド | `~/.local/bin/eidos-gui %command%` | [ソースから](docs/guide/install.md#ソースから) |
+| Heroic(上記の GOG 版と Epic 版) | Heroic のゲーム設定で、実行ファイルに `eidos-gui`(または `eidos-linux`)の絶対パスを指定した、引数なしのラッパー | [ゲームの起動](docs/guide/usage.md#ゲームの起動) |
+| Legendary 単体 | `~/.config/legendary/config.ini` のゲームの `[<app>]` セクション、または `[default]` の下に、`wrapper =` と `eidos-gui`(または `eidos-linux`)の絶対パス | [ゲームの起動](docs/guide/usage.md#ゲームの起動) |
+
 ### Colony 経由(推奨)
 
-[Colony](https://github.com/Project-Colony/Colony) で **Eidos** を検索して
+[Colony](https://github.com/Project-Colony/Colony) で Eidos を検索して
 インストールします。更新はランチャー経由で届きます。Colony が入れるのは
 `eidos-linux` というファイル一つです。ウィンドウであり、`eidos` という名前の
-リンク経由で呼べば `eidos` コマンドラインにもなります。このファイルには、NIF モデル
-プレビューのヘルパーも、下のバンドルにある Microsoft のランタイムも入っていません。
-ヘルパーがなくてもプレビューがその旨を表示するだけでほかはすべて動き、Eidos は、
-ツールの前提条件をインストールするときに Microsoft からランタイムをダウンロード
-します。インストール後にすることと、Steam の向け方は
-[docs/guide/install.md](docs/guide/install.md#colony-経由) に。
+リンク経由で呼べば `eidos` コマンドラインにもなります。このファイルには、NIF
+モデルプレビューのヘルパーも、リリースバンドルにある Microsoft のランタイムも
+入っていません。ヘルパーがないとプレビューのペインにはお知らせが出るだけで、
+ほかはすべて動きます。また Eidos は、ツールの前提条件をインストールするときに
+Microsoft からランタイムをダウンロードします。`eidos` のリンクと Nexus の
+ダウンロードハンドラについては [install.md](docs/guide/install.md#colony-経由)
+で説明しています。
+
+### Arch Linux
+
+Eidos は AUR にはありません。このリポジトリのクローンから、PKGBUILD が現在の
+`main` を `eidos-git` パッケージとしてビルドします:
+
+```bash
+cd packaging && makepkg -si
+```
+
+`eidos`、`eidos-gui`、`eidos-nif-preview`、`eidos-fuse`、`eidos-launch` を
+`/usr/bin` にインストールし、システム全体の `nxm://` ハンドラ、デスクトップ
+エントリ、アイコンも入れます。依存先は `fuse3`、`7zip`、`xdg-utils` です。
+`runtimes/` フォルダは含まれないので、Microsoft のランタイムはツールが必要と
+するときにダウンロードされます。更新するには、もう一度 `makepkg -si` を実行
+します。
 
 ### バイナリを直接ダウンロード
 
@@ -365,18 +406,16 @@ cd eidos-linux-bundle
 ./install.sh
 ```
 
-インストーラーは sudo なしでバイナリを `~/.local/bin` に置き、バンドルの `runtimes/`
-を `~/.local/share/Colony/Eidos/runtimes` にコピーします。`--system` と `--bindir DIR`
-はバイナリを別の場所に置き、`--from DIR` は別のフォルダから取ります。`--cap` は
-sudo に `CAP_SYS_ADMIN` を頼みます。これは実験的な FUSE パススルーだけが必要と
-するもので、パススルーはオフのままです。`--no-cap` が既定です。どちらのアセット
-も、x86_64 Linux、glibc 2.39 以降、FUSE(`fusermount3`)、そして MOD アーカイブ用の
-7-Zip が必要です。
+インストーラーは sudo なしでバイナリを `~/.local/bin` に置き、バンドルの
+`runtimes/` を `~/.local/share/Colony/Eidos/runtimes` にコピーします。
+オプション(`--system`、`--bindir DIR`、`--from DIR`、実験的な FUSE パススルー
+用の `--cap`)は [install.md](docs/guide/install.md#リリースバンドル) にあります。
 
-Eidos は自分自身を更新しません。起動時に 1 日 1 回、ウィンドウが GitHub に最新リリース
-を問い合わせ、より新しいものがあれば、メニューバーの Help の後ろにリリースノート
-へのリンクを出します。Preferences でこれを切れます。パッケージマネージャーが更新
-する `/usr/local` 以外の `/usr` 以下のコピーは、問い合わせません。
+Eidos は自分自身を更新しません。更新するには、新しいバンドルの `install.sh` を
+実行します(ほかの方法は [更新](docs/guide/install.md#更新) に)。より新しい
+リリースが出ると、メニューバーの Help の後ろにリリースノートへのリンクが出ます。
+Eidos がいつ確認するかは、[プライバシー](#プライバシー) の「リリース確認」の行に
+書いてあります。
 
 ### ソースからビルドする
 
@@ -386,112 +425,91 @@ just build
 just install
 ```
 
-Rust 1.100 以降(CI が確認する `rust-version`。CI とリリースは 1.100.0 でビルドします)、
-それに `just`、CMake 3.20 以降、NIF プレビューのヘルパー用の C++17 コンパイラが
-必要です。`just build` はリリースプロファイル(codegen unit 1 と fat LTO)を使います。
-ビルドジョブ 3 での `eidos` と `eidos-gui` のクリーンビルドは、この設定で 334 秒、
-thin LTO で 243 秒かかり、fat LTO は `eidos` を 1.2 MB、`eidos-gui` を 3.8 MB 小さく
-します(計測値は `Cargo.toml` に)。`just profile=dev build` はもっと速くコンパイル
-します。Arch のパッケージは `packaging/PKGBUILD` からビルドされます。前提条件と、
-`just` を使わないコマンドは [docs/guide/install.md](docs/guide/install.md) に。
+Rust 1.100 以降、それに `just`、CMake 3.20 以降、NIF プレビューのヘルパー用の
+C++17 コンパイラが必要です。`just build` はリリースプロファイル(codegen unit 1
+と fat LTO)を使い、`just profile=dev build` はもっと速くコンパイルします。
+ビルド時間、バイナリのサイズ、`just` を使わないコマンドは
+[install.md](docs/guide/install.md#ソースから) にあります。
 
 ### Steam の起動オプション
 
-Eidos はゲームの起動コマンドとして動きます。だからこそゲームが始まる前にマウント
-できます。たいていの構成に必要なのは基本の行だけで、パスはインストール先の絶対
-パスです(Steam は `PATH` を読みません):
+Eidos はゲームの起動コマンドとして動きます。だからこそゲームが始まる前に
+マウントできます。たいていの構成に必要なのはこの 1 行だけです:
 
 ```
 ~/.local/bin/eidos-gui %command%
 ```
 
-Colony からの場合、そのパスは `~/.local/share/Colony/apps/Eidos/eidos-linux` です。
-あとは Play を押します。Eidos はそのゲームのインスタンスで開き、Run は統合ビュー
-越しにゲームを起動します。
+> [!IMPORTANT]
+> Steam は `PATH` を読みません。[インストール](#インストール) の表にあるとおり、
+> インストール先の絶対パスを書いてください。Colony からの場合は
+> `~/.local/share/Colony/apps/Eidos/eidos-linux` です。
 
-自分で開いたウィンドウでは、Run は Steam にゲームの起動を頼み
-(`steam -applaunch <appid>`)、起動オプションは今までどおり適用され、Steam が開いた
-ウィンドウで Run を押します。Heroic には `heroic://launch` のリンクが渡され、
-Legendary は、Eidos がそこでゲームのラッパーに設定されていれば
-`legendary launch <app>` を実行します。ストア側の設定がないと、Run は何も起動せず、
-何を設定するかを告げます: [guide/usage.md](docs/guide/usage.md#ゲームの起動)。
-Start the game at once when a store opens Eidos(Preferences。既定ではオフ)をオンに
-すると、Eidos は Diagnostics のチェックを実行し、対処が必要なものがなければ、
+Play を押す代わりに自分で Eidos を開いた場合、*Run* はゲームをストアに渡します。
+`steam -applaunch <appid>` を実行するか、`heroic://launch` のリンクを開くか、
+`legendary launch <app>` を実行します。ストアは起動オプションかラッパーを適用
+して Eidos をもう一度起動するので、そのウィンドウで *Run* を押します。ストア側の
+設定がないと、*Run* は何も起動せず、どの設定を追加すればよいかを表示します。
+*Start the game at once when a store opens Eidos*(Preferences。既定ではオフ)を
+オンにすると、Eidos は Diagnostics のチェックを実行し、対処が必要なものがなければ、
 ウィンドウを出さずにゲームを起動します。
 
-それ以外はすべて、その前に積む環境変数で、自由に組み合わせられます:
+環境変数はこの行の前に置きます。組み合わせて使えます。
 
-| やりたいこと | 前に付けるもの |
+| やりたいこと | 行の前に付けるもの |
 |---|---|
-| Community Shaders で DLSS | `PROTON_ENABLE_NVAPI=1`。これがないと DLSS は黙って初期化されません。全体のチェックリストは [guide/graphics.md](docs/guide/graphics.md) |
+| Community Shaders で DLSS | `PROTON_ENABLE_NVAPI=1`。これがないと DLSS は起動せず、エラーも出ません。全体のチェックリストは [guide/graphics.md](docs/guide/graphics.md) |
 | 画面に FPS カウンタ | `DXVK_HUD=fps` |
-| ドライバ側のフレーム補間、MOD なし(RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`。Community Shaders 自身のフレーム生成とは併用しないこと |
+| MOD なしでドライバ側のフレーム補間(RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`。Community Shaders 自身のフレーム生成とは併用しないこと |
 | バグ報告用の詳細ログ | `EIDOS_LOG=debug`(セッションログは `~/.local/share/Colony/Eidos/logs/` に入ります) |
-| マウントのセッションごとの I/O レポート | `EIDOS_FUSE_STATS=1` |
-| FUSE のワーカー数を変える | `EIDOS_FUSE_THREADS=8`(既定は 4。並行処理のバグを追うときは `1` が最初に試すもの) |
 | この起動を 1 つのポータブルインスタンスに固定 | `EIDOS_INSTANCE=/path/to/folder`。これがなければ、Eidos は最後に使ったインスタンスで開きます |
-| Start the game at once がオンのとき、1 回の起動だけウィンドウを出す | `EIDOS_WINDOW=1` |
+| *Start the game at once* がオンのとき、1 回の起動だけウィンドウを出す | `EIDOS_WINDOW=1` |
 
-最新の MOD 構成(Community Shaders、DLSS、フレーム生成)で残しておく行は、例では
-なく最終的なコマンドです:
+DLSS とフレーム生成を使う Community Shaders では、行は次のようになります:
 
 ```
 PROTON_ENABLE_NVAPI=1 ~/.local/bin/eidos-gui %command%
 ```
 
-構成が動くかを確認する間は `DXVK_HUD=fps` を前に足し、動いたら外してください。
-
-同じ変数は、Steam の行の代わりにプロファイルの起動変数に置くこともできます。そうすると
-プロファイルごとに保たれ、ツールの実行にも適用されます:
-[guide/usage.md](docs/guide/usage.md#プロファイルごとの変数とラッパー)。
-
-より深い診断用スイッチ(`EIDOS_FUSE_TRACE`、キャッシュと索引の切り分けトグル、
-`EIDOS_FUSE_PASSTHROUGH` が既定でオフの理由)は
-[guide/troubleshooting.md](docs/guide/troubleshooting.md) に。
+同じ変数は、代わりにプロファイルの起動変数に置くこともできます。そうすると
+プロファイルごとに保たれ、ツールの実行にも適用されます
+([usage.md](docs/guide/usage.md#プロファイルごとの変数とラッパー))。マウントの
+デバッグ用スイッチ(`EIDOS_FUSE_STATS`、`EIDOS_FUSE_THREADS`、
+`EIDOS_FUSE_TRACE`、キャッシュと索引の切り分けトグル)は
+[troubleshooting.md](docs/guide/troubleshooting.md#vfs-を診断する) に、
+`EIDOS_FUSE_PASSTHROUGH` については
+[なぜパススルーは既定で無効なのか](docs/guide/troubleshooting.md#なぜパススルーは既定で無効なのか)
+にあります。
 
 ## ドキュメント
 
 すべては [docs/](../../../docs/) にあり、読む人ごとに
-[docs/README.md](docs/README.md) で索引されています。ユーザーガイド(インストール、
-CLI と GUI、xEdit や DynDOLOD などのツール、グラフィックス、トラブルシューティング)、
-Eidos の内部の仕組み、そしてなぜ存在するのか、です。セキュリティ方針と脆弱性の
-報告方法: [SECURITY.md](../../../SECURITY.md)。
+[docs/README.md](docs/README.md) で索引されています。多くの人が必要とする
+ページ:
 
-## 言語
+| ドキュメント | 内容 |
+|---|---|
+| [guide/install.md](docs/guide/install.md) | Eidos をマシンに入れ、Steam をそこへ向ける |
+| [guide/usage.md](docs/guide/usage.md) | CLI と GUI、最初から最後まで |
+| [guide/tools.md](docs/guide/tools.md) | xEdit、BodySlide、DynDOLOD: 追加の仕方と、名前で選ばれるランタイム |
+| [guide/fallout4.md](docs/guide/fallout4.md) | Fallout 4: 起動の小細工が要らない理由、バージョンのブランチ、NVIDIA での武器の破片によるクラッシュ |
+| [guide/graphics.md](docs/guide/graphics.md) | Community Shaders、DLSS、フレーム生成: 起動オプションと、エラーなしでそれらを止めてしまう設定 |
+| [guide/troubleshooting.md](docs/guide/troubleshooting.md) | 何かがおかしいとき: スイッチ、カウンタ、既知の問題 |
 
-プレイヤーが必要とするページは翻訳されています。英語が基準で、翻訳が食い違うときは
-英語のファイルが正しいものです。
+セキュリティ方針と脆弱性の報告方法は [SECURITY.md](../../../SECURITY.md) に
+あります。
 
-- **Français** - [README](../fr/README.md) · [index](../fr/docs/README.md) · [install](../fr/docs/guide/install.md) · [usage](../fr/docs/guide/usage.md) · [tools](../fr/docs/guide/tools.md) · [fallout4](../fr/docs/guide/fallout4.md) · [graphics](../fr/docs/guide/graphics.md) · [troubleshooting](../fr/docs/guide/troubleshooting.md) · [extensions](../fr/docs/guide/extensions.md)
-- **Русский** - [README](../ru/README.md) · [index](../ru/docs/README.md) · [install](../ru/docs/guide/install.md) · [usage](../ru/docs/guide/usage.md) · [tools](../ru/docs/guide/tools.md) · [fallout4](../ru/docs/guide/fallout4.md) · [graphics](../ru/docs/guide/graphics.md) · [troubleshooting](../ru/docs/guide/troubleshooting.md) · [extensions](../ru/docs/guide/extensions.md)
-- **Deutsch** - [README](../de/README.md) · [index](../de/docs/README.md) · [install](../de/docs/guide/install.md) · [usage](../de/docs/guide/usage.md) · [tools](../de/docs/guide/tools.md) · [fallout4](../de/docs/guide/fallout4.md) · [graphics](../de/docs/guide/graphics.md) · [troubleshooting](../de/docs/guide/troubleshooting.md) · [extensions](../de/docs/guide/extensions.md)
-- **Español** - [README](../es/README.md) · [index](../es/docs/README.md) · [install](../es/docs/guide/install.md) · [usage](../es/docs/guide/usage.md) · [tools](../es/docs/guide/tools.md) · [fallout4](../es/docs/guide/fallout4.md) · [graphics](../es/docs/guide/graphics.md) · [troubleshooting](../es/docs/guide/troubleshooting.md) · [extensions](../es/docs/guide/extensions.md)
-- **Português (BR)** - [README](../pt-BR/README.md) · [index](../pt-BR/docs/README.md) · [install](../pt-BR/docs/guide/install.md) · [usage](../pt-BR/docs/guide/usage.md) · [tools](../pt-BR/docs/guide/tools.md) · [fallout4](../pt-BR/docs/guide/fallout4.md) · [graphics](../pt-BR/docs/guide/graphics.md) · [troubleshooting](../pt-BR/docs/guide/troubleshooting.md) · [extensions](../pt-BR/docs/guide/extensions.md)
-- **简体中文** - [README](../zh-CN/README.md) · [index](../zh-CN/docs/README.md) · [install](../zh-CN/docs/guide/install.md) · [usage](../zh-CN/docs/guide/usage.md) · [tools](../zh-CN/docs/guide/tools.md) · [fallout4](../zh-CN/docs/guide/fallout4.md) · [graphics](../zh-CN/docs/guide/graphics.md) · [troubleshooting](../zh-CN/docs/guide/troubleshooting.md) · [extensions](../zh-CN/docs/guide/extensions.md)
-- **Polski** - [README](../pl/README.md) · [index](../pl/docs/README.md) · [install](../pl/docs/guide/install.md) · [usage](../pl/docs/guide/usage.md) · [tools](../pl/docs/guide/tools.md) · [fallout4](../pl/docs/guide/fallout4.md) · [graphics](../pl/docs/guide/graphics.md) · [troubleshooting](../pl/docs/guide/troubleshooting.md) · [extensions](../pl/docs/guide/extensions.md)
-- **Italiano** - [README](../it/README.md) · [index](../it/docs/README.md) · [install](../it/docs/guide/install.md) · [usage](../it/docs/guide/usage.md) · [tools](../it/docs/guide/tools.md) · [fallout4](../it/docs/guide/fallout4.md) · [graphics](../it/docs/guide/graphics.md) · [troubleshooting](../it/docs/guide/troubleshooting.md) · [extensions](../it/docs/guide/extensions.md)
-- **Українська** - [README](../uk/README.md) · [index](../uk/docs/README.md) · [install](../uk/docs/guide/install.md) · [usage](../uk/docs/guide/usage.md) · [tools](../uk/docs/guide/tools.md) · [fallout4](../uk/docs/guide/fallout4.md) · [graphics](../uk/docs/guide/graphics.md) · [troubleshooting](../uk/docs/guide/troubleshooting.md) · [extensions](../uk/docs/guide/extensions.md)
-- **日本語** - [README](README.md) · [index](docs/README.md) · [install](docs/guide/install.md) · [usage](docs/guide/usage.md) · [tools](docs/guide/tools.md) · [fallout4](docs/guide/fallout4.md) · [graphics](docs/guide/graphics.md) · [troubleshooting](docs/guide/troubleshooting.md) · [extensions](docs/guide/extensions.md)
-- **繁體中文** - [README](../zh-TW/README.md) · [index](../zh-TW/docs/README.md) · [install](../zh-TW/docs/guide/install.md) · [usage](../zh-TW/docs/guide/usage.md) · [tools](../zh-TW/docs/guide/tools.md) · [fallout4](../zh-TW/docs/guide/fallout4.md) · [graphics](../zh-TW/docs/guide/graphics.md) · [troubleshooting](../zh-TW/docs/guide/troubleshooting.md) · [extensions](../zh-TW/docs/guide/extensions.md)
-- **Čeština** - [README](../cs/README.md) · [index](../cs/docs/README.md) · [install](../cs/docs/guide/install.md) · [usage](../cs/docs/guide/usage.md) · [tools](../cs/docs/guide/tools.md) · [fallout4](../cs/docs/guide/fallout4.md) · [graphics](../cs/docs/guide/graphics.md) · [troubleshooting](../cs/docs/guide/troubleshooting.md) · [extensions](../cs/docs/guide/extensions.md)
-- **한국어** - [README](../ko/README.md) · [index](../ko/docs/README.md) · [install](../ko/docs/guide/install.md) · [usage](../ko/docs/guide/usage.md) · [tools](../ko/docs/guide/tools.md) · [fallout4](../ko/docs/guide/fallout4.md) · [graphics](../ko/docs/guide/graphics.md) · [troubleshooting](../ko/docs/guide/troubleshooting.md) · [extensions](../ko/docs/guide/extensions.md)
-- **Türkçe** - [README](../tr/README.md) · [index](../tr/docs/README.md) · [install](../tr/docs/guide/install.md) · [usage](../tr/docs/guide/usage.md) · [tools](../tr/docs/guide/tools.md) · [fallout4](../tr/docs/guide/fallout4.md) · [graphics](../tr/docs/guide/graphics.md) · [troubleshooting](../tr/docs/guide/troubleshooting.md) · [extensions](../tr/docs/guide/extensions.md)
-- **Nederlands** - [README](../nl/README.md) · [index](../nl/docs/README.md) · [install](../nl/docs/guide/install.md) · [usage](../nl/docs/guide/usage.md) · [tools](../nl/docs/guide/tools.md) · [fallout4](../nl/docs/guide/fallout4.md) · [graphics](../nl/docs/guide/graphics.md) · [troubleshooting](../nl/docs/guide/troubleshooting.md) · [extensions](../nl/docs/guide/extensions.md)
+## 翻訳
 
-それ以外は英語です。`docs/internals/` と `docs/project/` を読む人は Rust も読んで
-いますし、`CHANGELOG.md` は生成物で、`SECURITY.md` も翻訳しません。前の 2 つを
-翻訳すれば、それを必要としない読者のために同期を保ち続ける語が 28,000 語以上
-増えます。
+プレイヤーが必要とするページは 15 の言語に翻訳されています。英語が基準で、
+翻訳が食い違うときは英語のファイルが正しいものです。
 
-各翻訳は、元にした英語ファイルのハッシュを持っています。英語が先に進むと CI が
-落ちます - [`scripts/i18n-check.sh`](../../../scripts/i18n-check.sh) を参照。そのときは
-翻訳を更新し、`scripts/i18n-check.sh --fix` で刻印し直します。古くなった翻訳は
-削除せず、更新します。
+[Français](../fr/README.md) | [Русский](../ru/README.md) | [Deutsch](../de/README.md) | [Español](../es/README.md) | [Português (BR)](../pt-BR/README.md) | [简体中文](../zh-CN/README.md) | [Polski](../pl/README.md) | [Italiano](../it/README.md) | [Українська](../uk/README.md) | [日本語](README.md) | [繁體中文](../zh-TW/README.md) | [Čeština](../cs/README.md) | [한국어](../ko/README.md) | [Türkçe](../tr/README.md) | [Nederlands](../nl/README.md)
 
-言語はディレクトリ一つです。`docs/i18n/<lang>/` はリポジトリのルートを写して
-いるので、`docs/i18n/de/docs/guide/install.md` はドイツ語版の
-`docs/guide/install.md` です。だからこそ翻訳ページ同士のリンクは、その英語原文
-同士のリンクとまったく同じ文字列になり、言語の廃止は `rm -r` 一回で済みます。
+それ以外は英語です: `docs/internals/`、`docs/project/`、`CHANGELOG.md`、
+`SECURITY.md`。各翻訳は元にした英語ファイルのハッシュを持ち、古くなった翻訳が
+更新されて刻印し直されるまで CI は失敗します
+([internals/contributing.md](../../../docs/internals/contributing.md#build-and-test))。
 
 ## コード署名ポリシー
 
@@ -537,12 +555,12 @@ Eidos はテレメトリも、利用状況の分析も、クラッシュレポ�
 
 | データ | 保存か送信か | 場所と理由 |
 |---|---|---|
-| 環境設定、インスタンスの一覧、ゲームとアドオンの定義 | 保存 | `~/.config/Colony/Eidos/` |
+| 環境設定、インスタンスの一覧、ゲームの定義と拡張のマニフェスト | 保存 | `~/.config/Colony/Eidos/` |
 | インスタンス、ツールのランタイム、セッションログ | 保存 | `~/.local/share/Colony/Eidos/`、またはポータブルインスタンス用に選んだフォルダ |
 | LOOT のマスターリスト | 保存 | `~/.cache/Colony/Eidos/loot/` |
 | リリース確認 | 送信 | 起動時に、1 日 1 回まで、`api.github.com/repos/Project-Colony/Eidos/releases/latest` への 1 回のリクエスト。Eidos が読むのはリリースタグだけで、何もダウンロードしません。既定でオンで、Preferences で切れます。Offline モードでは行われず、`/usr/local` 以外の `/usr` 以下にインストールされたコピー(パッケージマネージャーが更新するもの)でも行われません。[GitHub のプライバシーステートメント](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) |
 | Nexus へのサインイン | 送信 | サインインするとブラウザで `users.nexusmods.com` が開き、その結果は、Eidos がそのサインインのためだけに `127.0.0.1` で開くリスナーへ返されます。Eidos はそれを `users.nexusmods.com/oauth/token` でトークンと交換し、Nexus がトークンの署名に使う公開鍵を取得します。[Nexus Mods のプライバシーポリシー](https://help.nexusmods.com/article/20-privacy-policy) |
-| Nexus の認証情報 | 保存 | アクセストークンとリフレッシュトークンを、モード 0600 の `~/.config/Colony/Eidos/nexus.ini` に。以前の Eidos がそこに書いた `api_key=` の行は残されますが、読まれることはありません。消してもかまいません。 |
+| Nexus の認証情報 | 保存 | アクセストークンとリフレッシュトークンを、モード 0600 の `~/.config/Colony/Eidos/nexus.ini` に。以前の Eidos がそこに書いた `api_key=` の行は残されますが、読まれることはありません。削除してもかまいません。 |
 | Nexus へのリクエスト | 送信 | Nexus の機能を使うときに `api.nexusmods.com` へ: アカウント名とプレミアムの状態、MOD とファイルの詳細、更新確認、コレクション、ダウンロードリンク。Endorse と Track した MOD は更新確認のたびに読まれ、Endorse や Track を押したときに書き込まれます。MOD の要件、説明、変更履歴、コレクションの検索は `api.nexusmods.com/v2/graphql` へ行きます。どのリクエストもアクセストークンを伴い、Eidos とそのバージョンを名乗ります。 |
 | Nexus からのダウンロード | 送信 | 要求したファイルを、ダウンロードリンクが示す Nexus の CDN ホストから取得し、インスタンスのダウンロードフォルダに、それぞれの隣に MO2 形式の `.meta` を添えて保存します。 |
 | `nxm://` リンク | 保存 | `eidos nxm --register`(`install.sh` が代わりに実行します)が `~/.local/share/applications/eidos-nxm.desktop` を書き、`xdg-mime` でそれを `nxm://` のハンドラにします。これでサイトの Mod Manager Download ボタンがリンクを Eidos に渡します。Arch のパッケージは同じエントリをシステム全体にインストールします。 |
@@ -554,7 +572,7 @@ Eidos はテレメトリも、利用状況の分析も、クラッシュレポ�
 | ショートカット | 保存 | `install.sh` が `eidos.desktop` とそのアイコンを `~/.local/share` の下に書きます。自分で作ったツールやプロファイルのショートカットは `~/.local/share/applications` に入ります。 |
 | デスクトップ通知 | どちらでもない | 既定ではオフ。オンにすると、D-Bus(`org.freedesktop.Notifications`)経由でデスクトップの通知サービスへ渡され、終わったジョブの名前が書かれます。 |
 | 開いたリンク | どちらでもない | MOD のページなどのリンクは、`xdg-open` を通じてあなた自身のブラウザで開きます。 |
-| アドオン | どちらでもない | インストールした拡張は、あなたのマシン上で独立したプログラムとして動きます。それが何をするかは、その拡張次第です。 |
+| 拡張 | どちらでもない | インストールした[拡張](docs/guide/extensions.md)は、あなたのマシン上で独立したプログラムとして動きます。それが何をするかは、この表の対象外です。 |
 
 ## ライセンス
 
@@ -572,14 +590,25 @@ Eidos のオリジナルコードは GPL-3.0-or-later です。[LICENSE](../../.
 Apache-2.0、BSD など)を保ちます。リリースバンドルは、すべてのクレートとその
 ライセンスの索引とともに、それらの告知を `licenses/crates/` に収めています。
 
-バイナリにはさらに、Microsoft DirectX の正規の再頒布可能 DLL が八つ
+バイナリにはさらに、Microsoft 自身の DirectX 再頒布可能 DLL が八つ
 (`d3dcompiler_47`、`d3dcompiler_43`、`d3dx9_43`、`d3dx11_43` の 32 ビット版と
-64 ビット版)埋め込まれています。gzip 圧縮で保存されており(17.9 MB のところ
-7.9 MB)、MOD やツールが必要とするときに Eidos が展開してゲームのプレフィックスへ
-配置します。これらは Microsoft の再頒布条件のもとにあります。
+64 ビット版)埋め込まれており、gzip 圧縮で保存されています(17.9 MB のところ
+7.9 MB)。MOD やツールが必要とするときに、Eidos がそれらをゲームのプレフィックス
+へ展開します。これらは Microsoft の再頒布条件のもとにあります。
 [入手元の記録](../../../crates/eidos-gamefeatures/assets/PROVENANCE.md)を参照してください。
 
 リリースバンドルには、`runtimes/` の下に、Microsoft が公開しているままの Visual C++
 2015-2022 のインストーラー、.NET 8 Desktop Runtime のインストーラー、.NET 10 ランタイム
 の zip も入っています。その条件は `licenses/microsoft-runtimes/`(`vc_redist.txt`、
 `dotnet.txt`)にあります。
+
+### クレジット
+
+- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) と
+  [usvfs](https://github.com/ModOrganizer2/usvfs): Eidos はその動作に従い、
+  MO2 との互換性はそのソースと照らし合わせて確認しました
+- [LOOT](https://loot.github.io/): 並べ替えのエンジン、libloot 経由
+- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager)、
+  [Limo](https://github.com/limo-app/limo) をはじめとする Linux のマネージャ:
+  [project/landscape.md](../../../docs/project/landscape.md) で Eidos をそれぞれと
+  比較しています

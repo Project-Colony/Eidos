@@ -226,6 +226,8 @@ jobs:
           cp README.md LICENSE SECURITY.md "$b/"
           mkdir -p "$b/assets/brand"
           cp -r assets/brand/png "$b/assets/brand/"
+          # The README's screenshots, or its images are broken in the bundle.
+          cp -r assets/screenshots "$b/assets/"
           for notice in UPSTREAM.md VENDORED-SHA256SUMS vendor/nifly/LICENSE vendor/nifly/README.md vendor/nifly/external/half.hpp vendor/nifly/external/Miniball.hpp; do
             install -Dm644 "crates/eidos-nif-preview/${notice}" "$b/licenses/nifly/${notice}"
           done

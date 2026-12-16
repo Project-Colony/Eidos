@@ -1,70 +1,80 @@
-<!-- eidos-i18n: source=README.md sha=8ba0ea0b59cd78f1daad087b34ac73ba4779f717 -->
+<!-- eidos-i18n: source=README.md sha=38e5a9b2ca920843d915c64d86cd6b89d8719221 -->
 
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-512.png">
-  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Eidos" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-1024.png">
+  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Logo van Eidos: een E met gebroken balken naast een holle ruit" width="280">
 </picture>
 
-**De native Linux-modmanager die je spel nooit aanraakt.**
+# Eidos
+
+Een native Linux-modmanager die werkt zoals Mod Organizer 2
+en nooit naar je spelmap schrijft.
+
+[![Latest release](https://img.shields.io/github/v/release/Project-Colony/Eidos?label=release&color=801f2c)](https://github.com/Project-Colony/Eidos/releases/latest)
+[![CI](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-801f2c)](../../../LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-801f2c)](#installatie)
+[![Colony app: system](https://img.shields.io/badge/Colony-system-801f2c)](https://github.com/Project-Colony/Colony)
+
+[Installatie](#installatie) | [Steam-opstartopties](#steam-opstartopties) | [Ondersteunde spellen](#ondersteunde-spellen) | [Documentatie](docs/README.md) | [Vertalingen](#vertalingen) | [Privacy](#privacy) | [Releases](https://github.com/Project-Colony/Eidos/releases)
 
 </div>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](../../../LICENSE)
-[![Colony app](https://img.shields.io/badge/Colony-system-purple)](https://github.com/Project-Colony/Colony)
-[![Platforms](https://img.shields.io/badge/platforms-linux-lightgrey)](#installatie)
+Op Linux draait Mod Organizer 2 onder Wine. Limo schrijft links in de spelmap, en
+Fluorine-Manager koppelt een weergave van je mods die elk programma op het systeem
+kan zien. Eidos is een native programma dat bij elke start een samengevoegde
+weergave van je mods opbouwt: een FUSE-koppeling in een koppelnaamruimte die
+alleen de processen van het spel zien. Er wordt niets naar de spelmap gekopieerd,
+dus na een crash valt er niets op te ruimen. Eidos heeft speldefinities voor
+Skyrim, Fallout, Oblivion, Morrowind, Starfield en Enderal, en voor Stellar Blade,
+Stardew Valley, 7 Days to Die en Crimson Desert.
 
-Eidos geeft Bethesda-spellen op Linux wat Mod Organizer 2 ze op Windows geeft: een bij
-elke start opnieuw samengevoegde weergave van je mods. Het gebruikt Linux-koppelnaamruimten
-en FUSE in plaats van het onderscheppen van Windows-API's, en de manager draait zonder Wine.
-Er wordt niets naar de spelmap gekopieerd, dus er valt achteraf niets op te ruimen. Eidos heeft
-ook definities voor Stellar Blade, Stardew Valley, 7 Days to Die en Crimson Desert.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/screenshots/main-window.png">
+  <img src="../../../assets/screenshots/main-window-light.png" alt="Het hoofdvenster van Eidos op een instantie van Skyrim Special Edition. Links: de modlijst in volgorde van prioriteit, gegroepeerd onder gekleurde scheidingen met de namen Essentials, User Interface en Gameplay, met de rij Overwrite onderaan. Rechts: het tabblad Plugins met de laadvolgorde, de modindex van elke plugin en een knop Sort with LOOT." width="100%">
+</picture>
 
-Steam-kopieën draaien Eidos vanuit de opstartoptie van het spel. GOG- en Epic-kopieën in Heroic
-of Legendary draaien het als wrapper. Het spel start altijd via de winkel die de kopie bezit;
-Eidos start het nooit zelf met Proton.
-
-```
-Steam ──> eidos-gui %command% ──> [ privénaamruimte ]
-                                  │  mods ⊕ spel  ──> wat het spel ziet
-                                  └─ sterft met het spel; de installatie blijft ongerept
-```
-
-> **Status:** Skyrim SE wordt dagelijks via Eidos gespeeld, met SKSE, preloaders van script
-> extenders, Creation Club, met LOOT gesorteerde laadvolgordes en saves per profiel. Eén
-> spelfamilie is tot nu toe in echt spel bewezen. Tien andere Bethesda-spellen en vier andere
-> spellen zijn aangesloten en wachten op testers.
+> [!NOTE]
+> De auteur speelt Skyrim SE dagelijks via Eidos, met SKSE, preloaders van script
+> extenders, Creation Club, met LOOT gesorteerde laadvolgordes en saves per
+> profiel. Het is tot nu toe de enige spelfamilie die in echt spel bewezen is. Tien
+> andere Bethesda-spellen en vier andere spellen zijn aangesloten en hebben testers
+> nodig (zie [Ondersteunde spellen](#ondersteunde-spellen)). Resultaten met die
+> spellen horen in de [issuetracker](https://github.com/Project-Colony/Eidos/issues).
 
 ## Waarom Eidos
 
-De samengevoegde weergave wordt gekoppeld in een privé-koppelnaamruimte die alleen de
-procesboom van het spel kan zien. Andere programma's, een tweede spel inbegrepen, zien haar
-nooit en hebben er geen toestemming voor nodig. Sluit het spel af, of wordt het gedood, of valt
-de stroom uit, dan verdwijnt de naamruimte met haar processen en is de installatie zoals ze was.
-
-Elk profiel bezit zijn eigen modlijst, pluginvolgorde, INI's en saves. Bij de start worden de
-pluginbestanden en de savemap met een bind-mount over de eigen paden van het spel gelegd, zodat
-wat het spel daar schrijft in het profiel belandt. Van profiel wisselen wisselt dat allemaal.
-
-Eidos heeft geen setuid-helper nodig, geen systeemdaemon, geen `sudo setcap` en geen aanpassing
-van `/etc/fuse.conf`. De FUSE-daemon draait als jouw gebruiker voor één start en eindigt met het
-spel. Je installeert één programma en stelt één Steam-opstartoptie in.
-
-Vóór elke run bewaart Eidos een momentopname van de pluginlijst. Beschadigt een crash de lijst,
-dan vergelijkt Diagnostics haar met die momentopname, en Restore the pre-session order zet de
-oude volgorde terug. Een capture die je laadvolgorde zou wissen wordt geweigerd, met de reden.
-
-Test run start het spel met de mods van het profiel, zonder mods, of alleen met de geselecteerde
-mods die aanstaan, plus hun masters. De saves, INI-wijzigingen, pluginstatus, Overwrite-uitvoer en andere
-My Games-bestanden van die run, logs inbegrepen, gaan naar `<instance>/test-run/`. Het Wine-register
-hoort daar niet bij en gaat waar het altijd heen gaat. Als het spel stopt, toont Eidos die vijf groepen
-en bewaar of gooi je elke groep weg. Find the mod behind a problem, in Diagnostics, draait testruns
-met telkens de helft van de verdachte mods plus de masters die ze nodig hebben. Na elke run antwoord
-je of het probleem optrad, en Eidos versmalt de verdachten tot het de mod noemt, of de mods die elkaars
-masters nodig hebben; 200 verdachten kosten ongeveer 8 runs. Ingeschakelde mods die je vóór de start in de lijst
-selecteerde blijven bij elke stap aan. Details in [Testruns](docs/guide/usage.md#testruns) en
-[De mod achter een probleem vinden](docs/guide/usage.md#de-mod-achter-een-probleem-vinden).
+- De samengevoegde weergave leeft in een privé-koppelnaamruimte die alleen de
+  procesboom van het spel kan zien. Andere programma's, een tweede spel
+  inbegrepen, zien de echte spelmap. Sluit het spel af, wordt het gedood of valt
+  de stroom uit, dan verdwijnt de naamruimte met haar processen.
+- Elk profiel heeft zijn eigen `modlist.txt`, `plugins.txt`, `loadorder.txt`,
+  INI's en saves, boven één map `mods/` die alle profielen delen. Bij de start
+  worden de pluginbestanden en de savemap van het profiel met een bind-mount over
+  de eigen paden van het spel gelegd, dus van profiel wisselen wisselt de
+  laadvolgorde en de saves tegelijk.
+- Eidos installeert geen setuid-helper en geen systeemdaemon, en heeft geen
+  `sudo setcap` en geen aanpassing van `/etc/fuse.conf` nodig. De FUSE-daemon
+  draait als jouw gebruiker voor één start en eindigt met het spel.
+- Vóór elke run bewaart Eidos een momentopname van de laadvolgorde. Beschadigt een
+  crash `plugins.txt`, dan vergelijkt het tabblad Diagnostics het bestand met de
+  momentopname, en *Restore the pre-session order* zet de oude volgorde terug.
+  Laat het spel een `plugins.txt` achter waarin elke plugin uitgeschakeld is, dan
+  houdt Eidos de laadvolgorde van het profiel aan en toont het waarom.
+- *Test run* start het spel met de mods van het profiel, zonder mods, of alleen
+  met de geselecteerde ingeschakelde mods en hun masters. De saves,
+  INI-wijzigingen, pluginstatus, Overwrite-uitvoer en logs van die run gaan naar
+  `<instance>/test-run/`, en als het spel stopt bewaar of verwerp je elke groep.
+  Schrijfacties daarbuiten, zoals naar het Wine-register, worden niet omgeleid
+  ([Testruns](docs/guide/usage.md#testruns)).
+- Eidos indexeert de alleen-lezen lagen één keer bij het koppelen, dus een bestand
+  vinden is één hash-opzoeking in plaats van een controle in elke modmap. Op een
+  echte Skyrim SE-instantie die normaal gespeeld werd, ging het laden van een save
+  daardoor van ongeveer 20 seconden naar 6 of 7, en de mapscans van één sessie van
+  5,6 miljoen naar 335 duizend
+  ([internals/performance.md](../../../docs/internals/performance.md), Engels).
 
 ### Hoe het zich verhoudt
 
@@ -72,236 +82,333 @@ selecteerde blijven bij elke stap aan. Details in [Testruns](docs/guide/usage.md
 |---|---|---|---|---|
 | Manager draait native | ja | nee, een Windows-app in Wine | ja (Qt-port) | ja |
 | Spelmap onaangeroerd | ja, altijd | ja | ja | nee, er worden links in geschreven |
-| Koppeling zichtbaar voor | alleen het spel | alleen het spel | het hele systeem | n.v.t. |
+| Samengevoegde weergave zichtbaar voor | alleen het spel | alleen het spel | het hele systeem | n.v.t. |
 | Opruimen na crash nodig | geen | geen | herstel van een dode koppeling | handmatig uitrollen ongedaan maken |
 | Root-mods (ENB, preloaders) | ja, native | plugin vereist | plugin vereist | gedeeltelijk |
 | Vereiste privileges | geen | geen | `/etc/fuse.conf` aanpassen | geen |
 
-### Hoe snel het is
+[project/landscape.md](../../../docs/project/landscape.md) (Engels) heeft een
+langere tabel met elke Linux-aanpak.
 
-| | voorheen | nu |
-|---|---|---|
-| een save laden | ~20 seconden | 6-7 seconden |
-| maplezingen in één sessie | 5,6 miljoen | 335 duizend |
+## Werkt zoals Mod Organizer 2
 
-Celovergangen zijn onmiddellijk. Eén bestand vinden ondervroeg vroeger elk van vijftig mods op hun
-beurt, en één map opsommen deed dat vijftig keer over. De alleen-lezen lagen worden nu bij het
-koppelen één keer geïndexeerd, dus een bestand vinden is één hash-opzoeking, en de samengevoegde
-lijst van een map wordt ook één keer bij het koppelen berekend. De cijfers komen van een echte
-instantie die normaal gespeeld werd, niet van een benchmark:
-[internals/performance.md](../../internals/performance.md).
+Het hoofdvenster heeft de indeling met twee panelen van MO2. De modlijst links
+staat in volgorde van prioriteit: een mod lager in de lijst wint zijn
+bestandsconflicten van de mods erboven. De rij Overwrite onderaan wint van ze
+allemaal. Daarin staan de bestanden die het spel en je tools via de samengevoegde
+weergave schrijven. Het rechterpaneel heeft het tabblad Plugins met de
+laadvolgorde, en de tabbladen Data, Conflicts, Overwrite, Archives, Saves,
+Downloads en Diagnostics. Profielen, scheidingen, categorieën en de wizard bij de
+eerste start werken zoals in MO2.
 
-### Eerder werk en dank
+Eidos leest en schrijft de eigen bestanden van MO2, dus een MO2-opstelling gaat
+mee:
 
-- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) en
-  [usvfs](https://github.com/ModOrganizer2/usvfs): de semantiek die Eidos reproduceert, en de
-  codebase waartegen zijn pariteit bestudeerd is
-- [LOOT](https://loot.github.io/): de sorteermotor, via libloot
-- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager),
-  [Limo](https://github.com/limo-app/limo) en de andere Linux-managers, die laten zien dat er een
-  gemeenschap is die dit opgelost wil zien
+- Een Wabbajack-lijst die met CLF3 of Jackify is geïnstalleerd, of een andere
+  MO2-instantie, opent als draagbare Eidos-instantie. Eidos leest haar map
+  `mods/`, elke `profiles/<name>/modlist.txt` en de pluginlijsten, en behoudt haar
+  `ModOrganizer.ini`.
+- Eidos bewerkt de `meta.ini` van een mod ter plekke en laat elke sleutel die het
+  niet wijzigt byte voor byte staan, dus de versie, Nexus-id, categorie en
+  endorsement uit MO2 komen ongewijzigd terug.
+- Een verborgen bestand krijgt het achtervoegsel `.mohidden` van MO2, de
+  categoriecatalogus is `categories.dat` en `nexuscatmap.dat` van MO2, en elke
+  Nexus-download krijgt een `.meta`-bestand in MO2-formaat ernaast.
+- *Import from MO2*, in het profielmenu, neemt de modvolgorde en laadvolgorde van
+  een MO2-profiel over (`eidos import <game> <mo2-profile>` in een terminal).
+  *Import from ModOrganizer.ini*, in het dialoogvenster Executables, voegt de
+  tools van een Wabbajack-lijst of MO2-instantie toe
+  (`eidos tool <game> import-mo2 --write`). `eidos export` schrijft het
+  CSV-formaat van MO2.
+
+## Een start, stap voor stap
+
+```mermaid
+flowchart TB
+    accTitle: Hoe een start via Eidos werkt
+    accDescr: De winkel start eidos-gui, dat eidos play draait. eidos play maakt een privé-koppelnaamruimte met een FUSE-unie van de Overwrite, de mods en de eigen Data-map van het spel, op het Data-pad van het spel. Het spel leest de samengevoegde weergave en zijn schrijfacties landen in de Overwrite. Andere programma's zien alleen de echte spelmap, waar nooit naar geschreven wordt.
+
+    STORE["Steam, Heroic of Legendary<br/>eidos-gui %command% of wrapper"]
+    GUI["eidos-gui<br/>het venster, koppelt niets"]
+    CLI["eidos play<br/>koppelt, draait het spel, ontkoppelt"]
+
+    subgraph NS["Privé-koppelnaamruimte, één per start"]
+        subgraph STACK["Data-unie, hoogste laag eerst"]
+            OW["Overwrite<br/>de beschrijfbare laag"]
+            MODS["Ingeschakelde mods<br/>op prioriteit, de bovenste wint"]
+            BASE["Data van het spel<br/>laagste laag"]
+        end
+        VIEW["Samengevoegde weergave<br/>FUSE, op het eigen Data-pad van het spel"]
+        GAME["Proton en het spel"]
+    end
+
+    DISK[("Spelmap op schijf<br/>nooit beschreven")]
+    OTHER["Andere programma's<br/>bestandsbeheer, back-ups, een tweede spel"]
+
+    STORE --> GUI
+    GUI -->|Run| CLI
+    CLI -->|maakt| NS
+    OW ~~~ MODS ~~~ BASE
+    STACK --> VIEW
+    VIEW -->|geleverd aan| GAME
+    GAME -.->|nieuwe en gewijzigde bestanden| OW
+    DISK -.->|bind-mount| BASE
+    OTHER -->|zien alleen| DISK
+
+    classDef outside fill:#f2e9d0,stroke:#6e5a3e,color:#2b1d0e
+    classDef eidos fill:#801f2c,stroke:#b87333,color:#f2e9d0
+    classDef layer fill:#e6d9b6,stroke:#801f2c,color:#2b1d0e
+    classDef write fill:#f0e0c8,stroke:#b87333,stroke-width:2px,color:#2b1d0e
+    classDef disk fill:#e6d9b6,stroke:#2b1d0e,stroke-width:2px,color:#2b1d0e
+    class STORE,OTHER,GAME outside
+    class GUI,CLI,VIEW eidos
+    class MODS,BASE layer
+    class OW write
+    class DISK disk
+    style NS fill:transparent,stroke:#9c6b3c,stroke-width:2px,stroke-dasharray: 6 4
+    style STACK fill:transparent,stroke:#9c6b3c
+```
+
+Bordeauxrode vakken zijn onderdelen van Eidos. De Overwrite, met de koperen rand,
+is de enige beschrijfbare laag.
+
+1. De winkel start `eidos-gui` met de opdracht van het spel: Steam via de
+   opstartoptie van het spel, Heroic of Legendary via Eidos als wrapper van het
+   spel. Er is nog niets gekoppeld.
+2. *Run* start `eidos play`, dat een privé-koppelnaamruimte maakt.
+3. Daarin koppelt `eidos play` de echte Data-map van het spel met een bind-mount
+   als laagste laag in de instantie, en koppelt het de samengevoegde weergave op
+   het eigen Data-pad van het spel: de ingeschakelde mods boven de Data-map in
+   volgorde van prioriteit, en de Overwrite bovenop als enige beschrijfbare laag.
+4. De saves en pluginbestanden van het profiel worden met een bind-mount over de
+   paden van het spel gelegd. Een tweede unie dekt de hoofdmap van het spel af
+   wanneer root-mods die nodig hebben.
+5. Proton en het spel starten in de naamruimte, vanuit de opdracht die de winkel
+   doorgaf. Eidos start het spel nooit zelf met Proton. Als het spel stopt,
+   verdwijnen de naamruimte en haar koppelingen mee.
+
+[internals/architecture.md](../../../docs/internals/architecture.md) (Engels)
+legt het ontwerp uit en waarom het FUSE gebruikt.
 
 ## Wat het doet
 
-### Mods
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/conflicts-pane.png" width="100%" alt="Tabblad Conflicts: de zeven conflicterende mods met hoeveel van hun betwiste bestanden elk wint, dan de acht betwiste texturebestanden van de geselecteerde mod, Skyrim 202X, elk gemarkeerd met wins it of loses to Cathedral Landscapes of Majestic Mountains, en één conflict tussen archiefleden met de winnaar"><br><sub>Conflicts: elk betwist bestand en de mod die het wint</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/executables-dialog.png" width="100%" alt="Het dialoogvenster Executables met DynDOLOD geselecteerd: het pad, de vereisten met drie DLL's die met Eidos meekomen en .NET 10 niet gevonden, Capture output into op Overwrite gelaten, en de knoppen Pin to top, Hide from picker en Desktop shortcut"><br><sub>Executables: de vereisten van een tool en waar de uitvoer heen gaat</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/data-pane.png" width="100%" alt="Tabblad Data: de samengevoegde Data-map als boom, met de mod of de Overwrite die elke map en elk bestand levert, en knoppen Reveal, View en Hide op elke rij"><br><sub>Data: de samengevoegde weergave als boom, en de mod waar elk bestand vandaan komt</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/diagnostics-pane.png" width="100%" alt="Tabblad Diagnostics zonder gevonden problemen: kaarten voor de spelbestanden met een knop Freeze this version, de venstergrootte, FUSE-passthrough, negen plugins waarvan de recordlimieten niet gecontroleerd konden worden, masters, gegenereerde bestanden die in de Overwrite achterbleven, de Proton-versie met een knop Rebuild prefix, een archief dat geen plugin laadt, en de acht plugins van de script extender die geladen werden"><br><sub>Diagnostics: wat er vóór en na een run gecontroleerd wordt</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="../../../assets/screenshots/fomod-installer-top.jpg" width="100%" alt="Een FOMOD-installatieprogramma bij stap 1 van 2: een keuze tussen 1K-, 2K- of 4K-textures, twee optionele extra's, een voorbeeldafbeelding van de gekozen optie en de beschrijving ervan"><br><sub>Een FOMOD-installatieprogramma, met de afbeelding en beschrijving van de optie</sub></td>
+  </tr>
+</table>
 
-Eidos installeert simpele archieven, FOMOD-wizards, BAIN-pakketten van Wrye Bash, OMOD-containers
-met ondersteunde OBMM-scripts, en al het andere via een handmatige kiezer. Root-mods (preloaders van
-script extenders, ENB, Engine Fixes) werken native, zonder Root Builder-plugin en zonder iets naar je
-installatie te kopiëren. Je kunt losse bestanden verbergen, mods groeperen met scheidingen, een
-selectie naar een doel verplaatsen, notities en categorieën per mod bijhouden, en een MO2-profiel
-importeren.
+### Mods en plugins
 
-De lijst werkt zoals die van MO2: acht optionele kolommen en sorteren op elk ervan, groeperen per
-categorie of per bron, gebaren met dubbelklik, typen om te springen, back-ups per mod die niets doen
-tot je ze terugzet, en vlaggen voor een mod waarvan de indeling door dit spel niet geladen wordt of die
-voor een ander spel gedownload is. Filters kiezen mods op Nexus-status (endorsed, tracked, update
-beschikbaar), notities, verborgen bestanden en soort inhoud (plugins, archieven, textures, meshes,
-scripts, geluid en meer). De bestandsboom maakt mappen, hernoemt, verwijdert en opent bestanden, en toont
-voorbeelden van afbeeldingen en tekst zonder iets te starten.
+- Eidos installeert simpele archieven, FOMOD-wizards, BAIN-pakketten van Wrye
+  Bash, OMOD-containers met ondersteunde OBMM-scripts, en al het andere via een
+  handmatige kiezer. Een FOMOD-mod opnieuw installeren of bijwerken opent de wizard
+  op de antwoorden van zijn laatste installatie.
+- Root-mods (preloaders van script extenders, ENB, Engine Fixes) werken zonder
+  Root Builder-plugin.
+- De laadvolgorde heeft LOOT-sortering ingebouwd, modindexen zoals het spel ze
+  berekent, waarschuwingen voor ontbrekende masters, en je DLC- en Creation
+  Club-inhoud als onbeheerde rijen. Plugins die LOOT als vuil markeert, worden door
+  de QuickAutoClean van xEdit opgeschoond in een mod `Cleaned plugins`, nooit ter
+  plekke.
+- Ctrl+Z en Ctrl+Shift+Z maken wijzigingen in de modlijst en de laadvolgorde
+  ongedaan en voeren ze opnieuw uit. Bij saves van Skyrim en Fallout 4 vraagt het
+  uitschakelen of verwijderen van een mod die een van de drie nieuwste saves van
+  het profiel gebruikt eerst om bevestiging, en noemt het de plugins.
 
-Ctrl+Z en Ctrl+Shift+Z maken wijzigingen in de modlijst en de laadvolgorde ongedaan en voeren ze opnieuw
-uit. Een mod uitschakelen of verwijderen waarvan de plugin door een van de drie nieuwste saves van het
-profiel wordt gebruikt, vraagt eerst en noemt de plugins (saves van Skyrim en Fallout 4). Een FOMOD-mod
-opnieuw installeren of bijwerken opent de wizard op de antwoorden van zijn laatste installatie. De
-informatie van een mod toont de mods die ze nodig heeft en de mods die haar nodig hebben, gelezen uit de
-masters van de ingeschakelde plugins.
+De kolommen, filters en muisgebaren van de modlijst staan in
+[usage.md](docs/guide/usage.md#de-modlijst), en elk tabblad van het venster onder
+[De tabbladen](docs/guide/usage.md#de-tabbladen).
 
-### Plugins
+### Instanties en profielen
 
-De laadvolgorde heeft LOOT-sortering ingebouwd, modindexen zoals het spel ze berekent, waarschuwingen
-voor ontbrekende masters, en je DLC- en Creation Club-inhoud getoond als onbeheerde rijen. De kop telt de
-gebruikte slots in elke indexruimte (full, medium, light). Over een plugin zweven toont zijn auteur,
-beschrijving en headerversie. Bij de Skyrim-engines wordt een plugin gemarkeerd waarvan de INI met dezelfde
-naam door het spel geladen wordt.
-
-Plugins die LOOT als vuil markeert worden door de QuickAutoClean van xEdit opgeschoond in een mod
-`Cleaned plugins`, nooit ter plekke. Flag as light schrijft in een nieuwe mod een light-kopie van een
-plugin, en weigert wanneer een van de nieuwste saves die plugin als volledige plugin laadt (saves van Skyrim
-en Fallout 4).
-
-### Instanties
-
-Een instantie is globaal, bewaard onder `~/.local/share/Colony/Eidos/instances/`, of draagbaar: een op
-zichzelf staande map waar je maar wilt (een tweede schijf, een spellenpartitie), verplaatsbaar en geïsoleerd
-zoals die van MO2. Draagbare instanties worden van sessie tot sessie onthouden. De GUI, de Steam-start en elke
-CLI-opdracht volgen degene die je het laatst gebruikt hebt, en elke opdracht neemt de map aan waar ze ook een
-spel-id aanneemt. Details in [usage.md](docs/guide/usage.md#instanties-globaal-en-draagbaar).
-
-Een instantie kan het spel ook draaien vanuit een kopie van de spelmap in de instantie. Opent Eidos een
-Wabbajack-lijst voor het eerst, dan draait het de eigen kopie van de lijst: de map die haar `ModOrganizer.ini`
-noemt, anders een map `Stock Game` of `Game Root`. Freeze this version, op de kaart Game files in Diagnostics,
-kopieert de winkelinstallatie naar `<instance>/Stock Game`, zodat een winkelupdate de bestanden die het spel
-draait niet meer verandert. Staan beide mappen op één bestandssysteem dat blokken kan delen, zoals btrfs of XFS,
-dan deelt de kopie ze met de winkelinstallatie (reflink). Op ext4, of over twee bestandssystemen heen, is het een
-volledige kopie, en de grootte en vrije ruimte worden eerst getoond. De winkel start het spel nog steeds.
-Return to the store version en Delete the copy maken het ongedaan, en
-`eidos stock-game <instance> [use <folder> | store | freeze [--yes] | delete --yes]` doet hetzelfde in een
-terminal. Morrowind, en Oblivion met `bUseMyGamesDirectory=0`, kunnen niet vanuit een kopie draaien. Details in
-[usage.md](docs/guide/usage.md#spelbestanden-de-winkelinstallatie-of-een-kopie).
-
-### Profielen
-
-Elk profiel heeft zijn eigen modvolgorde, pluginstatus, INI's en saves. Saves worden ontleed en vergeleken met je
-huidige plugins, met een knop die inschakelt wat een save nodig heeft, en na elke sessie teruggekopieerd naar het
-prefix voor Steam Cloud. Saves die Steam Cloud van een ander apparaat bracht, of die een start zonder Eidos in het
-prefix achterliet, staan op het tabblad Saves. Import kopieert ze in het profiel, en een save waarvan het profiel de
-naam al gebruikt, komt binnen onder een nieuwe naam met `orphan-` in plaats van hem te vervangen.
-
-Een profiel kan startvariabelen en wrappers bevatten (`env=NAME=value` en `wrapper=command`, één per regel, in de
-INI-editor) voor zijn spel- en toolruns. Voor Skyrim SE, Enderal SE en Fallout 4 stelt een Display-kaart in
-Diagnostics de venstergrootte en -modus in de INI-kopieën van het profiel in. Backups bewaart herstelpunten van de
-INI's van het profiel, en Eidos maakt er een vóór elke run van BethINI Pie. De bureaubladsnelkoppeling van een profiel
-start het spel via zijn winkel. `eidos sessions` toont de vastgelegde runs en vergelijkt er een met de huidige staat.
+- Een instantie is globaal, bewaard onder `~/.local/share/Colony/Eidos/instances/`,
+  of draagbaar: een op zichzelf staande map die je overal kunt neerzetten en
+  verplaatsen, zoals de draagbare instanties van MO2. Het venster, de Steam-start
+  en elke CLI-opdracht gebruiken degene die je het laatst gebruikt hebt, en elke
+  opdracht neemt de map van een instantie aan in plaats van een spel-id
+  ([usage.md](docs/guide/usage.md#instanties-globaal-en-draagbaar)).
+- Saves horen bij het profiel. Bij saves van Skyrim en Fallout 4 vergelijkt Eidos
+  elke save met je huidige plugins en biedt het een knop die inschakelt wat de
+  save nodig heeft. Na elke sessie worden de nieuwste saves teruggekopieerd naar
+  het prefix voor Steam Cloud.
+- Een instantie kan het spel draaien vanuit een kopie van de spelmap: de eigen
+  kopie van een Wabbajack-lijst, of die welke *Freeze this version* maakt, zodat
+  een winkelupdate de bestanden die het spel draait niet verandert
+  ([usage.md](docs/guide/usage.md#spelbestanden-de-winkelinstallatie-of-een-kopie)).
+- Een profiel kan startvariabelen en wrappers bevatten voor zijn spel- en
+  toolruns, en *Backups* bewaart herstelpunten van zijn modlijst, laadvolgorde en
+  INI's. `eidos sessions` toont de vastgelegde runs en vergelijkt er een met de
+  huidige staat.
+- Eidos 1.18.4 en ouder bewaarde zijn bestanden in `~/.config/eidos/`,
+  `~/.local/share/eidos/` en `~/.local/state/`. De eerste start van een nieuwere
+  versie verhuist ze naar de Colony-mappen die onder [Privacy](#privacy) staan
+  ([internals/paths.md](../../../docs/internals/paths.md#moving-off-the-old-layout), Engels).
 
 ### Nexus
 
-Koppel een account om Mod Manager Download-links te ontvangen, updates te controleren en auteurs en hun profielen te
-bekijken. Elke mod wordt gecontroleerd, geëndorst en gelinkt op het Nexus-domein waar zijn bestand vandaan kwam, dus
-een Skyrim SE-mod in een Enderal SE-instantie blijft op de Skyrim SE-site. Een update volgt de opvolgerketen die de
-auteur op Nexus instelde, vervangt de map van de mod door het nieuwe bestand (een back-up van de oude wordt
-aangeboden), behoudt zijn prioriteit en of hij aanstaat, en herspeelt de FOMOD-antwoorden die bij de installatie zijn
-opgeslagen. `eidos nexus update <instance> --apply` doet hetzelfde in een terminal met een premium-account, en drukt bij
-een gratis account de bestandspagina's af. Track en Endorse staan in het modmenu, en elke updatecontrole synchroniseert
-ze met je Nexus-account. De informatie van een mod heeft een tabblad Nexus page met zijn beschrijving en changelog als
-platte tekst, en zijn tabblad General eindigt met wat de laatste update veranderde: de toegevoegde, verwijderde en in
-grootte gewijzigde bestanden, en de toegevoegde of verwijderde masters. Install downloads when they finish (Preferences,
-Nexus, standaard uit) installeert een download zodra hij klaar is terwijl het venster open is.
-
-Collecties worden geïnstalleerd vanuit hun recepten, met hervatbare voortgang en expliciete rapporten over niet-ondersteunde
-stappen. De vergelijking controleert exacte bronbestanden; onvolledige oudere metadata blijven ongeverifieerd. Het
-collectiepaneel bladert in en doorzoekt de collecties die voor een spel zijn gepubliceerd, toont wanneer een geïnstalleerde
-collectie een nieuwere revisie heeft, en leidt een gratis account één pagina tegelijk langs de ontbrekende bestanden. Breekt een
-sleepactie de volgorderegels van een collectie, dan zegt Diagnostics dat, en Restore collection order zet haar mods terug. Het
-tabblad Downloads filtert, sorteert, verbergt en verwijdert archieven. Offline mode (Preferences, Nexus) stopt de toegang tot
-Nexus en de dagelijkse releasecontrole.
+- Aanmelden bij Nexus, in je browser, laat Eidos de Mod Manager Download-links van
+  de site aannemen, updates controleren en auteurs tonen. `eidos nxm --register`,
+  dat `install.sh` voor je uitvoert, maakt Eidos de handler voor `nxm://`.
+- Een update volgt de opvolgerketen die de auteur op Nexus instelde en vervangt de
+  map van de mod door het nieuwe bestand, met een aangeboden back-up van de oude.
+  De mod behoudt zijn prioriteit en of hij aanstaat, en de FOMOD-antwoorden die bij
+  de installatie zijn opgeslagen worden opnieuw afgespeeld.
+- Collecties worden geïnstalleerd vanuit hun recepten, met hervatbare voortgang en
+  een rapport van de stappen die Eidos niet ondersteunt. Met een gratis account
+  opent Eidos de Nexus-pagina van elk ontbrekend vereist bestand om de beurt, en
+  druk jij op de downloadknop van de pagina
+  ([usage.md](docs/guide/usage.md#een-nexus-collectie-installeren)).
+- *Offline mode* (Preferences, Nexus) stopt de toegang tot Nexus en de dagelijkse
+  releasecontrole.
 
 ### Tools
 
-xEdit, BodySlide, DynDOLOD en andere modtools draaien door de samengevoegde weergave binnen het Wine-prefix van het spel (het
-Proton-prefix van Steam, of dat wat Heroic heeft ingericht). Ze zien je mods, hun uitvoer landt in Overwrite, en één klik maakt
-van die uitvoer een echte mod. Voor Skyrim SE vindt Eidos SSEEdit, SSEEdit QuickAutoClean, PGPatcher, Pandora, Nemesis, FNIS,
-BodySlide, DynDOLOD, TexGen, xLODGen, Synthesis en BethINI Pie in de spelmap, in een mod, of in de toolsmap die je naast je
-spellen bewaart, elk met de runtimes die het nodig heeft. De andere spellen hebben hun eigen lijst. Pandora, Nemesis, FNIS,
-BodySlide en Synthesis schrijven hun uitvoer in een benoemde mod (`Nemesis Output` enzovoort).
+- xEdit, BodySlide, DynDOLOD en andere modtools draaien door de samengevoegde
+  weergave binnen het Wine-prefix van het spel (het Proton-prefix van Steam, of dat
+  wat Heroic heeft ingericht). Wat ze schrijven landt in de Overwrite, en
+  *Create mod...* verplaatst het naar een nieuwe mod.
+- Voor Skyrim SE vindt Eidos SSEEdit, SSEEdit QuickAutoClean, PGPatcher, Pandora,
+  Nemesis, FNIS, BodySlide, DynDOLOD, TexGen, xLODGen, Synthesis en BethINI Pie in
+  de spelmap, in een mod, of in de toolsmap die je naast je spellen bewaart, elk
+  met de runtimes die het nodig heeft. De andere spellen hebben hun eigen lijst.
+- Er wordt niets gedownload tot je de vereisten van een tool installeert. De
+  releasebundel levert de installatieprogramma's van Visual C++ 2015-2022 en de
+  .NET 8 Desktop Runtime van Microsoft mee, plus de .NET 10-runtime. Zonder de
+  bundel downloadt Eidos dezelfde bestanden van Microsoft en controleert het elk
+  bestand tegen de SHA-256 die in Eidos is ingebouwd.
 
-De releasebundel levert de installatieprogramma's van Visual C++ 2015-2022 en de .NET 8 Desktop Runtime van Microsoft mee, plus de
-.NET 10-runtime. Eidos installeert `vcrun2022` en .NET 8 met die installatieprogramma's, zonder winetricks, en zonder de bundel
-downloadt het dezelfde bestanden van Microsoft, elk gecontroleerd tegen de SHA-256 die in Eidos is ingebouwd. Synthesis krijgt de
-.NET 10 SDK, een download van 300 MB die de bundel niet meelevert. De overige vereisten (.NET Framework 4.8, XACT en oudere
-.NET-versies) lopen nog via winetricks. Er wordt niets gedownload tot je vraagt de vereisten van een tool te installeren.
-
-Zet de tools die je gebruikt vast, verberg de andere, geef een tool zijn eigen Steam-AppID wanneer hij zijn eigen Steam-app is, en
-schrijf een `.desktop`-snelkoppeling die hem door de samengevoegde weergave start zonder Eidos te openen. `eidos tool <game> import-mo2`
-toont de uitvoerbare bestanden in de `ModOrganizer.ini` van de map van een lijst, en `--write` voegt ze toe. Een exe in het tabblad
-Data kan eenmalig worden gedraaid of als tool worden toegevoegd, en `eidos tool <instance> run --exe <path>` draait er een vanuit een
-terminal. Met Ask before playing vraagt Run eerst wanneer de uitvoer van een generator verouderd is.
-
-Stop beëindigt een draaiend spel of een draaiende tool. Het menu File draait winecfg, regedit, de Wine-bestandsverkenner en het
-Windows-verwijderprogramma in het prefix van het spel. Rebuild prefix, in Diagnostics, hernoemt het prefix zodat Steam een nieuw maakt,
-en verwijdert niets. `eidos shell <instance>` opent een shell in de samengevoegde weergave, of draait de opdracht na `--`, en wat die
-schrijft landt in Overwrite.
-
-Terwijl het venster op de achtergrond staat, kan Eidos een desktopmelding sturen wanneer een toolrun, een collectie-installatie, een pack
-of unpack, of de laatste lopende download eindigt, en wanneer een LOOT-sortering mislukt. Notify the desktop when a long job ends, in
-Preferences, zet dit aan; het staat standaard uit.
+[guide/tools.md](docs/guide/tools.md) behandelt per tool de instelling, de
+runtimes en de uitvoer.
 
 ### Diagnostics
 
-Het tabblad Diagnostics toont ontbrekende masters, verweesde archieven, drift in de modlijst en beschadigde pluginsets, en na een run wat het
-eigen log van de script extender zegt dat er geladen is. Het meldt ook:
+Het tabblad Diagnostics toont ontbrekende masters, archieven die geen plugin
+laadt, drift in de modlijst en een beschadigde laadvolgorde, en na een run de
+plugins die het log van de script extender als geladen opgeeft. Andere kaarten
+controleren de script extender tegen de spelversie, de Steam-opstartoptie, de
+Proton-versie, `PROTON_ENABLE_NVAPI` voor DLSS, `enblocal.ini`,
+`vm.max_map_count` en het crashlog van de laatste sessie;
+[troubleshooting.md](docs/guide/troubleshooting.md#health-kaarten) somt elke kaart
+op.
 
-- een script extender die ontbreekt of niet bij de spelversie past
-- een spel dat veranderd is sinds de laatste schone start
-- een Steam-opstartoptie die Eidos niet start of er geen `%command%` achter heeft
-- een Proton die ouder is dan die welke het prefix het laatst inrichtte, of een uit de Flatpak-Steam
-- `PROTON_ENABLE_NVAPI` dat voor DLSS ontbreekt, en exclusief volledig scherm, dat de frame generation van Community Shaders tegenhoudt
-- een `enblocal.ini` zonder `LinuxVersion=true`
-- het crashlog van de laatste sessie en de mods die het noemt
-- Nexus-vereisten die ontbreken of zijn uitgeschakeld
-- een `nxm://`-handler die een ander programma is of een ontbrekend bestand
-- `sTestFile`-regels, waardoor het spel `plugins.txt` negeert
-- ingeschakelde `.esp`-plugins in Starfield, en ongeldige of niet-gepaarde blueprintplugins
-- een patch waarvan de losse bestanden verliezen van de mod die hij patcht
-- een mod waarvan de kopieën van de Papyrus-scripts van de script extender winnen van die van de extender zelf
-- een lage `vm.max_map_count` of limiet voor open bestanden
-- spelbestanden op een Windows-bestandssysteem
-- BodySlide-datapaden die niet de Data-map van het spel zijn, en mappen in `Overwrite/Root` die in Data horen
-- de `ModOrganizer.ini` van een lijst die tools naar een andere spelmap laat wijzen
-- een spelkopie die ontbreekt of geen spelprogramma heeft
+*Find the mod behind a problem* herhaalt testruns met telkens de helft van de
+verdachten, dus 200 verdachten kosten ongeveer 8 runs
+([usage.md](docs/guide/usage.md#de-mod-achter-een-probleem-vinden)).
+`eidos check <instance> [--json]` draait de controles die geen venster nodig
+hebben en sluit af met 1 wanneer het een probleem vindt. *Copy report* kopieert
+een rapport met je thuismap geschreven als `~` en je gebruikersnaam als `<user>`,
+en *Save tree* op het tabblad Data schrijft de samengevoegde Data-boom met de bron
+van elk bestand, op dezelfde manier geredigeerd.
 
-`eidos check <instance> [--json]` draait de controles die geen venster nodig hebben en sluit af met 1 wanneer het een probleem vindt. Copy report
-kopieert een rapport met je thuismap geschreven als `~` en je gebruikersnaam als `<user>`, en Save tree op het tabblad Data schrijft de samengevoegde
-Data-boom met de bron van elk bestand, op dezelfde manier geredigeerd.
+## Ondersteunde spellen
 
-Zie [Integriteitscontroles en gegenereerde bestanden](../../internals/integrity.md) (Engels) voor bescherming bij vervanging, conflicten tussen
-BSA/BA2-bestanden, statische SKSE-diagnostiek en generatieregistraties, inclusief hun beperkingen.
+| Spel | Stand | Opmerkingen |
+|---|---|---|
+| Skyrim Special Edition en Anniversary Edition | dagelijks gespeeld | SKSE, preloaders, Creation Club, LOOT |
+| Fallout 4 | van begin tot eind aangesloten, testers nodig | F4SE automatisch in de plaats gezet, archiefinvalidatie, laadvolgorde met asterisken, LOOT, `.fos`-saves ([guide/fallout4.md](docs/guide/fallout4.md)) |
+| Skyrim LE, Skyrim VR, Enderal SE, Fallout 4 VR, Starfield | aangesloten, testers nodig | |
+| Fallout 3, Fallout NV, Oblivion, Morrowind | aangesloten, testers nodig | het spel ordent plugins op bestandsdatum; Eidos zet de datums alleen binnen de koppeling, één volgorde per profiel |
+| Stellar Blade | aangesloten, testers nodig | Unreal-`.pak`-mods in `~mods` |
+| Stardew Valley | aangesloten, testers nodig | SMAPI-mods, met SMAPI apart geïnstalleerd; alleen de Windows-versie onder Proton |
+| 7 Days to Die | aangesloten, testers nodig | `Mods/`-mappen naast het spel |
+| Crimson Desert | aangesloten, testers nodig | alleen codemods (ASI, ReShade, loader-DLL's in `bin64`); PAZ-datamods niet ondersteund |
 
-### Waar het zijn eigen bestanden bewaart
-
-Eidos gebruikt de indeling die elk programma uit de Colony-familie gebruikt: `~/.config/Colony/Eidos/` voor wat jij gekozen hebt (voorkeuren, je
-Nexus-sessie, je instantielijst, de spel- en add-on-definities die je geschreven hebt), `~/.local/share/Colony/Eidos/` voor globale instanties,
-tool-runtimes (gedownload, of door `install.sh` uit de bundel gekopieerd) en sessielogs, en `~/.cache/Colony/Eidos/` voor LOOT-masterlists. In een
-instantie bevat `Stock Game` een bevroren kopie van het spel en bevat `test-run/` een testrun die op beoordeling wacht.
-
-Een oudere Eidos hield zijn bestanden in `~/.config/eidos/`, `~/.local/share/eidos/` en `~/.local/state/`. De eerste start na het bijwerken neemt ze mee,
-meldt dat in het log en laat de oude mappen zoals ze waren. Zolang een verhuizing niet klaar is, blijft Eidos de oude bestanden gebruiken. Details in
-[internals/paths.md](../../internals/paths.md) (Engels).
-
-### Ondersteunde spellen
-
-Skyrim SE/AE is bewezen in echt spel. Fallout 4 is ook van begin tot eind aangesloten (F4SE wordt automatisch in de plaats gezet, archiefinvalidatie,
-laadvolgorde met asterisken, LOOT, `.fos`-saves); zie [guide/fallout4.md](docs/guide/fallout4.md). Aangesloten en op zoek naar testers: Skyrim LE, Skyrim VR,
-Enderal SE, Fallout 4 VR, Fallout 3, Fallout NV, Starfield, Oblivion en Morrowind. Fallout 3, Fallout NV, Oblivion en Morrowind ordenen plugins op de datums
-van de bestanden: Eidos houdt één volgorde per profiel bij en toont die datums binnen de mount, zonder de bestanden op schijf te wijzigen.
-
-Vier andere spellen zijn aangesloten en zoeken ook testers: Stellar Blade (Unreal-`.pak`-mods in `~mods`), Stardew Valley (SMAPI-mods, met SMAPI apart
-geïnstalleerd), 7 Days to Die (`Mods/`-mappen naast het spel) en Crimson Desert. Crimson Desert neemt alleen codemods: ASI-plugins, ReShade en loader-DLL's in
-`bin64`. Zijn datamods, die in PAZ-groepen staan, worden niet ondersteund.
-
-Een spel is één TOML-bestand, en het jouwe kan zonder opnieuw te bouwen in `~/.config/Colony/Eidos/games/`:
-[internals/adding-games.md](../../internals/adding-games.md).
+Een spel is één TOML-bestand, en het jouwe kan zonder opnieuw te bouwen in
+`~/.config/Colony/Eidos/games/`
+([internals/adding-games.md](../../../docs/internals/adding-games.md), Engels).
 
 ## Installatie
 
+Je hebt nodig:
+
+- x86_64-Linux. De releasebinaries vereisen glibc 2.39 of nieuwer.
+- FUSE 3: `fusermount3` in je `PATH` en een `/dev/fuse` die je gebruiker kan
+  openen.
+- Een 7-Zip-programma (`7z`, `7zz` of `7za`) voor modarchieven.
+- Een Proton-spel dat zijn winkel één keer gestart heeft, zodat het Wine-prefix
+  bestaat. Eidos herkent de Steam-kopie van elk spel onder
+  [Ondersteunde spellen](#ondersteunde-spellen). Het herkent ook de GOG- en
+  Epic-kopieën van Skyrim SE, de Epic-kopieën van Fallout 3 en Fallout: New Vegas,
+  en de GOG-kopie van Stardew Valley, die via Heroic of Legendary draaien.
+- Gebruikersnaamruimten zonder privileges. Blokkeert een kernelinstelling ze
+  (`kernel.unprivileged_userns_clone=0`, `user.max_user_namespaces=0`, of
+  `kernel.apparmor_restrict_unprivileged_userns=1` van AppArmor), dan noemt de
+  startfout die instelling en geeft hij de `sudo sysctl`-opdracht die haar
+  wijzigt.
+
+Daarna:
+
+1. Installeer Eidos vanuit Colony, of download `eidos-linux-bundle.tar.gz` van de
+   [nieuwste release](https://github.com/Project-Colony/Eidos/releases/latest),
+   pak het uit en draai `./install.sh` (zie
+   [Binair bestand direct downloaden](#binair-bestand-direct-downloaden)).
+2. Klik in Steam met rechts op het spel, open Eigenschappen en zet de
+   Opstartopties op het absolute pad van Eidos gevolgd door `%command%`, zoals in
+   de tabel hieronder.
+3. Druk op Spelen. Eidos opent op de instantie van dat spel. Installeer mods,
+   sorteer met LOOT en druk dan op *Run* om het spel via de samengevoegde
+   weergave te starten.
+
+| Opstelling | Opstartoptie of wrapper | Gids |
+|---|---|---|
+| Colony | `~/.local/share/Colony/apps/Eidos/eidos-linux %command%` | [Via Colony](docs/guide/install.md#via-colony) |
+| Releasebundel | `~/.local/bin/eidos-gui %command%`, of `/usr/local/bin/eidos-gui %command%` na `./install.sh --system` | [Een releasebundel](docs/guide/install.md#een-releasebundel) |
+| Arch-pakket | `/usr/bin/eidos-gui %command%` | [Arch](docs/guide/install.md#arch) |
+| Build uit de broncode met `just install` | `~/.local/bin/eidos-gui %command%` | [Vanaf de broncode](docs/guide/install.md#vanaf-de-broncode) |
+| Heroic, voor de GOG- en Epic-kopieën hierboven | In de instellingen van het spel in Heroic een wrapper met het absolute pad van `eidos-gui` (of `eidos-linux`) als programma en zonder argumenten | [Het spel starten](docs/guide/usage.md#het-spel-starten) |
+| Legendary op zichzelf | `wrapper =` en het absolute pad van `eidos-gui` (of `eidos-linux`) onder de sectie `[<app>]` van het spel in `~/.config/legendary/config.ini`, of onder `[default]` | [Het spel starten](docs/guide/usage.md#het-spel-starten) |
+
 ### Via Colony (aanbevolen)
 
-Zoek naar **Eidos** in [Colony](https://github.com/Project-Colony/Colony) en installeer het. Updates komen binnen via de launcher. Colony installeert één bestand,
-`eidos-linux`: het venster, en ook de opdrachtregel `eidos` wanneer het aangeroepen wordt via een link met de naam `eidos`. Dat bestand bevat noch het
-hulpprogramma voor NIF-modelvoorvertoning noch de Microsoft-runtimes van de bundel hieronder. Zonder het hulpprogramma zegt de voorvertoning dat en werkt al het andere,
-en Eidos downloadt een runtime van Microsoft wanneer je de vereisten van een tool installeert. Wat je na het installeren doet, en hoe je Steam ernaar laat wijzen:
-[docs/guide/install.md](docs/guide/install.md#via-colony).
+Zoek naar Eidos in [Colony](https://github.com/Project-Colony/Colony) en
+installeer het. Updates komen binnen via de launcher. Colony installeert één
+bestand, `eidos-linux`: het venster, en ook de opdrachtregel `eidos` wanneer het
+aangeroepen wordt via een link met de naam `eidos`. Dat bestand bevat noch het
+hulpprogramma voor NIF-modelvoorvertoning noch de Microsoft-runtimes van de
+releasebundel. Zonder het hulpprogramma toont het voorvertoningspaneel een
+melding en werkt al het andere, en Eidos downloadt een runtime van Microsoft
+wanneer je de vereisten van een tool installeert.
+[install.md](docs/guide/install.md#via-colony) legt de link `eidos` en de
+downloadhandler van Nexus uit.
+
+### Arch Linux
+
+Eidos staat niet in de AUR. Vanuit een kloon van deze repository bouwt de
+PKGBUILD de huidige `main` als het pakket `eidos-git`:
+
+```bash
+cd packaging && makepkg -si
+```
+
+Het installeert `eidos`, `eidos-gui`, `eidos-nif-preview`, `eidos-fuse` en
+`eidos-launch` in `/usr/bin`, met een systeembrede `nxm://`-handler, een
+bureaubladitem en de pictogrammen, en hangt af van `fuse3`, `7zip` en
+`xdg-utils`. Het levert geen map `runtimes/` mee, dus de Microsoft-runtimes
+worden gedownload wanneer een tool ze nodig heeft. Draai `makepkg -si` opnieuw om
+bij te werken.
 
 ### Binair bestand direct downloaden
 
-Haal een bestand op van de [nieuwste release](https://github.com/Project-Colony/Eidos/releases/latest):
+Download een bestand van de
+[nieuwste release](https://github.com/Project-Colony/Eidos/releases/latest):
 
 | Bestand | Wat het is |
 |---|---|
 | `eidos-linux` | het hele programma in één bestand, zoals Colony het installeert |
 | `eidos-linux-bundle.tar.gz` | `eidos`, `eidos-gui`, het hulpprogramma voor NIF-voorvertoningen, de installatieprogramma's van Visual C++ 2015-2022 en de .NET 8 Desktop Runtime en de .NET 10-runtime, pictogrammen, licentiekennisgevingen en een installatieprogramma dat het bureaubladitem en de downloadhandler van Nexus registreert |
 
-Controleer de download eerst, zoals het [beleid voor codeondertekening](#beleid-voor-codeondertekening) laat zien, en daarna:
+Controleer de download eerst, zoals het
+[beleid voor codeondertekening](#beleid-voor-codeondertekening) laat zien, en
+daarna:
 
 ```bash
 tar xzf eidos-linux-bundle.tar.gz
@@ -309,13 +416,17 @@ cd eidos-linux-bundle
 ./install.sh
 ```
 
-Het installatieprogramma zet de binaire bestanden zonder sudo in `~/.local/bin` en kopieert de map `runtimes/` van de bundel naar `~/.local/share/Colony/Eidos/runtimes`.
-`--system` en `--bindir DIR` zetten de binaire bestanden ergens anders, en `--from DIR` haalt ze uit een andere map. `--cap` vraagt sudo om `CAP_SYS_ADMIN`, wat alleen
-de experimentele FUSE-passthrough nodig heeft, en passthrough blijft uit; `--no-cap` is de standaard. Beide bestanden vereisen x86_64-Linux met glibc 2.39 of nieuwer,
-FUSE (`fusermount3`) en 7-Zip voor modarchieven.
+Het installatieprogramma zet de binaire bestanden zonder sudo in `~/.local/bin`
+en kopieert de map `runtimes/` van de bundel naar
+`~/.local/share/Colony/Eidos/runtimes`. De opties ervan (`--system`,
+`--bindir DIR`, `--from DIR`, en `--cap` voor de experimentele FUSE-passthrough)
+staan in [install.md](docs/guide/install.md#een-releasebundel).
 
-Eidos werkt zichzelf niet bij. Eens per dag vraagt het venster bij de start aan GitHub naar de nieuwste release, en wanneer er een nieuwere is toont het na Help in de
-menubalk een link naar de release-opmerkingen. Preferences zet dit uit, en een kopie onder `/usr` buiten `/usr/local`, die een pakketbeheerder bijwerkt, vraagt nooit.
+Eidos werkt zichzelf niet bij. Draai `install.sh` van de nieuwe bundel om bij te
+werken ([Bijwerken](docs/guide/install.md#bijwerken) noemt de andere manieren).
+Is er een nieuwere release, dan verschijnt na Help in de menubalk een link naar
+de release-opmerkingen; de rij Releasecontrole onder [Privacy](#privacy) zegt
+wanneer Eidos controleert.
 
 ### Bouwen vanuit de broncode
 
@@ -325,89 +436,92 @@ just build
 just install
 ```
 
-Vereist Rust 1.100 of nieuwer (de `rust-version` die de CI controleert; CI en releases bouwen met 1.100.0), plus `just`, CMake 3.20+ en een C++17-compiler voor het
-hulpprogramma voor NIF-voorvertoningen. `just build` gebruikt het releaseprofiel: één codegenerator-eenheid en fat LTO. Een koude build van `eidos` en `eidos-gui` met 3 buildtaken
-duurde zo 334 seconden en 243 seconden met thin LTO, en fat LTO maakt `eidos` 1,2 MB en `eidos-gui` 3,8 MB kleiner (metingen in `Cargo.toml`).
-`just profile=dev build` compileert sneller. Een Arch-pakket wordt gebouwd vanuit `packaging/PKGBUILD`. Vereisten en de opdrachten zonder `just`:
-[docs/guide/install.md](docs/guide/install.md).
+Vereist Rust 1.100 of nieuwer, plus `just`, CMake 3.20+ en een C++17-compiler
+voor het hulpprogramma voor NIF-voorvertoningen. `just build` gebruikt het
+releaseprofiel, met één codegenerator-eenheid en fat LTO, en
+`just profile=dev build` compileert sneller.
+[install.md](docs/guide/install.md#vanaf-de-broncode) geeft de buildtijden, de
+grootte van de binaire bestanden en de opdrachten zonder `just`.
 
 ### Steam-opstartopties
 
-Eidos draait als de startopdracht van het spel, en zo koppelt het voordat het spel begint. De basisregel is alles wat de meeste opstellingen nodig hebben, met het absolute pad van je
-installatie (Steam leest je `PATH` niet):
+Eidos draait als de startopdracht van het spel, en zo koppelt het voordat het
+spel begint. De meeste opstellingen hebben alleen deze regel nodig:
 
 ```
 ~/.local/bin/eidos-gui %command%
 ```
 
-Vanuit Colony is dat pad `~/.local/share/Colony/apps/Eidos/eidos-linux`. Druk daarna op Spelen: Eidos opent op de instantie van dat spel, en Run start het spel door de samengevoegde weergave.
+> [!IMPORTANT]
+> Steam leest je `PATH` niet. Schrijf het absolute pad van je installatie, zoals
+> de tabel onder [Installatie](#installatie) het opgeeft. Vanuit Colony is dat
+> `~/.local/share/Colony/apps/Eidos/eidos-linux`.
 
-In een venster dat je zelf opende, vraagt Run Steam het spel te starten (`steam -applaunch <appid>`), dus de opstartoptie blijft van toepassing, en je drukt op Run in het venster dat Steam opent. Heroic krijgt
-een `heroic://launch`-link, en Legendary draait `legendary launch <app>`, zodra Eidos daar als wrapper van het spel is ingesteld. Ontbreekt de instelling in de winkel, dan start Run niets en zegt wat je moet
-instellen: [guide/usage.md](docs/guide/usage.md#het-spel-starten). Met Start the game at once when a store opens Eidos (Preferences, standaard uit) draait Eidos de Diagnostics-controles en start het spel zonder
-zijn venster te tonen wanneer niets aandacht nodig heeft.
+Open je Eidos zelf in plaats van op Spelen te drukken, dan geeft *Run* het spel
+door aan zijn winkel: het draait `steam -applaunch <appid>`, opent een
+`heroic://launch`-link, of draait `legendary launch <app>`. De winkel past dan de
+opstartoptie of wrapper toe en start Eidos opnieuw, en je drukt op *Run* in dat
+venster. Ontbreekt de instelling in de winkel, dan start *Run* niets en toont het
+welke instelling je moet toevoegen. Met
+*Start the game at once when a store opens Eidos* (Preferences, standaard uit)
+draait Eidos de Diagnostics-controles en start het het spel zonder zijn venster
+te tonen wanneer niets aandacht nodig heeft.
 
-Al het andere bestaat uit omgevingsvariabelen die ervoor gestapeld worden, en ze laten zich vrij combineren:
+Omgevingsvariabelen komen vóór die regel. Je kunt ze combineren.
 
-| Je wilt... | Zet ervoor |
+| Om te krijgen | Zet vóór de regel |
 |---|---|
-| DLSS met Community Shaders | `PROTON_ENABLE_NVAPI=1`. Zonder deze variabele initialiseert DLSS nooit en zegt het niets; de volledige checklist is [guide/graphics.md](docs/guide/graphics.md) |
+| DLSS met Community Shaders | `PROTON_ENABLE_NVAPI=1`. Zonder deze variabele start DLSS niet en verschijnt er geen fout; de volledige checklist staat in [guide/graphics.md](docs/guide/graphics.md) |
 | een fps-teller op het scherm | `DXVK_HUD=fps` |
-| frame-interpolatie op driverniveau, nul mods (RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`, nooit samen met de eigen frame generation van Community Shaders |
+| frame-interpolatie op driverniveau zonder mod (RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`, nooit samen met de eigen frame generation van Community Shaders |
 | uitgebreide logs voor een bugrapport | `EIDOS_LOG=debug` (sessielogs belanden in `~/.local/share/Colony/Eidos/logs/`) |
-| een I/O-rapport per sessie vanuit de koppeling | `EIDOS_FUSE_STATS=1` |
-| een ander aantal FUSE-werkers | `EIDOS_FUSE_THREADS=8` (standaard 4; `1` is het eerste om te proberen bij het jagen op een concurrency-bug) |
 | deze start vastgepind op één draagbare instantie | `EIDOS_INSTANCE=/path/to/folder`. Zonder deze variabele opent Eidos de instantie die je het laatst gebruikt hebt |
-| het venster voor één start terwijl Start the game at once aan staat | `EIDOS_WINDOW=1` |
+| het venster voor één start terwijl *Start the game at once* aan staat | `EIDOS_WINDOW=1` |
 
-De regel om te bewaren voor een moderne gemodde opstelling (Community Shaders, DLSS, frame generation) is de uiteindelijke opdracht, geen voorbeeld:
+Voor Community Shaders met DLSS en frame generation wordt de regel:
 
 ```
 PROTON_ENABLE_NVAPI=1 ~/.local/bin/eidos-gui %command%
 ```
 
-Zet `DXVK_HUD=fps` ervoor terwijl je controleert of de opstelling werkt, en haal het weg zodra dat zo is.
-
-Dezelfde variabelen kunnen in de startvariabelen van het profiel in plaats van op de Steam-regel, wat ze per profiel houdt en ze ook op toolruns toepast:
-[guide/usage.md](docs/guide/usage.md#variabelen-en-wrappers-per-profiel).
-
-De diepere diagnoseschakelaars (`EIDOS_FUSE_TRACE`, de bisectieschakelaars voor cache en index, waarom `EIDOS_FUSE_PASSTHROUGH` standaard uit staat) staan in
-[guide/troubleshooting.md](docs/guide/troubleshooting.md).
+Dezelfde variabelen kunnen ook in de startvariabelen van een profiel, wat ze per
+profiel houdt en ze ook op toolruns toepast
+([usage.md](docs/guide/usage.md#variabelen-en-wrappers-per-profiel)). De
+debugschakelaars van de koppeling (`EIDOS_FUSE_STATS`, `EIDOS_FUSE_THREADS`,
+`EIDOS_FUSE_TRACE`, en de bisectieschakelaars voor cache en index) staan in
+[troubleshooting.md](docs/guide/troubleshooting.md#de-vfs-diagnosticeren), en
+[Waarom passthrough standaard uit staat](docs/guide/troubleshooting.md#waarom-passthrough-standaard-uit-staat)
+behandelt `EIDOS_FUSE_PASSTHROUGH`.
 
 ## Documentatie
 
-Alles staat in [docs/](docs/), op lezer ingedeeld in [docs/README.md](docs/README.md): de gebruikersgids (installatie, de CLI en de GUI, tools zoals xEdit en DynDOLOD, graphics,
-probleemoplossing), hoe Eidos van binnen werkt, en waarom het bestaat. Beveiligingsbeleid en hoe je een kwetsbaarheid meldt: [SECURITY.md](../../../SECURITY.md).
+Alles staat in [docs/](docs/), op lezer ingedeeld in
+[docs/README.md](docs/README.md). De pagina's die de meeste mensen nodig hebben:
 
-## Taal
+| Document | Waar het over gaat |
+|---|---|
+| [guide/install.md](docs/guide/install.md) | Eidos op je machine krijgen en Steam ernaar laten wijzen |
+| [guide/usage.md](docs/guide/usage.md) | de CLI en de GUI, van begin tot eind |
+| [guide/tools.md](docs/guide/tools.md) | xEdit, BodySlide, DynDOLOD: ze toevoegen, en de runtimes die hun naam kiest |
+| [guide/fallout4.md](docs/guide/fallout4.md) | Fallout 4: waarom het geen starttruc nodig heeft, de versietakken, de crash door wapenpuin op NVIDIA |
+| [guide/graphics.md](docs/guide/graphics.md) | Community Shaders, DLSS en frame generation: de opstartoptie, en de instellingen die ze zonder foutmelding tegenhouden |
+| [guide/troubleshooting.md](docs/guide/troubleshooting.md) | wanneer iets niet klopt: schakelaars, tellers, bekende problemen |
 
-De pagina's die een speler nodig heeft zijn vertaald. Het Engels is de referentie: als een vertaling het ermee oneens is, heeft het Engelse bestand gelijk.
+[SECURITY.md](../../../SECURITY.md) (Engels) bevat het beveiligingsbeleid en hoe
+je een kwetsbaarheid meldt.
 
-- **Français** - [README](../fr/README.md) · [index](../fr/docs/README.md) · [install](../fr/docs/guide/install.md) · [usage](../fr/docs/guide/usage.md) · [tools](../fr/docs/guide/tools.md) · [fallout4](../fr/docs/guide/fallout4.md) · [graphics](../fr/docs/guide/graphics.md) · [troubleshooting](../fr/docs/guide/troubleshooting.md) · [extensions](../fr/docs/guide/extensions.md)
-- **Русский** - [README](../ru/README.md) · [index](../ru/docs/README.md) · [install](../ru/docs/guide/install.md) · [usage](../ru/docs/guide/usage.md) · [tools](../ru/docs/guide/tools.md) · [fallout4](../ru/docs/guide/fallout4.md) · [graphics](../ru/docs/guide/graphics.md) · [troubleshooting](../ru/docs/guide/troubleshooting.md) · [extensions](../ru/docs/guide/extensions.md)
-- **Deutsch** - [README](../de/README.md) · [index](../de/docs/README.md) · [install](../de/docs/guide/install.md) · [usage](../de/docs/guide/usage.md) · [tools](../de/docs/guide/tools.md) · [fallout4](../de/docs/guide/fallout4.md) · [graphics](../de/docs/guide/graphics.md) · [troubleshooting](../de/docs/guide/troubleshooting.md) · [extensions](../de/docs/guide/extensions.md)
-- **Español** - [README](../es/README.md) · [index](../es/docs/README.md) · [install](../es/docs/guide/install.md) · [usage](../es/docs/guide/usage.md) · [tools](../es/docs/guide/tools.md) · [fallout4](../es/docs/guide/fallout4.md) · [graphics](../es/docs/guide/graphics.md) · [troubleshooting](../es/docs/guide/troubleshooting.md) · [extensions](../es/docs/guide/extensions.md)
-- **Português (BR)** - [README](../pt-BR/README.md) · [index](../pt-BR/docs/README.md) · [install](../pt-BR/docs/guide/install.md) · [usage](../pt-BR/docs/guide/usage.md) · [tools](../pt-BR/docs/guide/tools.md) · [fallout4](../pt-BR/docs/guide/fallout4.md) · [graphics](../pt-BR/docs/guide/graphics.md) · [troubleshooting](../pt-BR/docs/guide/troubleshooting.md) · [extensions](../pt-BR/docs/guide/extensions.md)
-- **简体中文** - [README](../zh-CN/README.md) · [index](../zh-CN/docs/README.md) · [install](../zh-CN/docs/guide/install.md) · [usage](../zh-CN/docs/guide/usage.md) · [tools](../zh-CN/docs/guide/tools.md) · [fallout4](../zh-CN/docs/guide/fallout4.md) · [graphics](../zh-CN/docs/guide/graphics.md) · [troubleshooting](../zh-CN/docs/guide/troubleshooting.md) · [extensions](../zh-CN/docs/guide/extensions.md)
-- **Polski** - [README](../pl/README.md) · [index](../pl/docs/README.md) · [install](../pl/docs/guide/install.md) · [usage](../pl/docs/guide/usage.md) · [tools](../pl/docs/guide/tools.md) · [fallout4](../pl/docs/guide/fallout4.md) · [graphics](../pl/docs/guide/graphics.md) · [troubleshooting](../pl/docs/guide/troubleshooting.md) · [extensions](../pl/docs/guide/extensions.md)
-- **Italiano** - [README](../it/README.md) · [index](../it/docs/README.md) · [install](../it/docs/guide/install.md) · [usage](../it/docs/guide/usage.md) · [tools](../it/docs/guide/tools.md) · [fallout4](../it/docs/guide/fallout4.md) · [graphics](../it/docs/guide/graphics.md) · [troubleshooting](../it/docs/guide/troubleshooting.md) · [extensions](../it/docs/guide/extensions.md)
-- **Українська** - [README](../uk/README.md) · [index](../uk/docs/README.md) · [install](../uk/docs/guide/install.md) · [usage](../uk/docs/guide/usage.md) · [tools](../uk/docs/guide/tools.md) · [fallout4](../uk/docs/guide/fallout4.md) · [graphics](../uk/docs/guide/graphics.md) · [troubleshooting](../uk/docs/guide/troubleshooting.md) · [extensions](../uk/docs/guide/extensions.md)
-- **日本語** - [README](../ja/README.md) · [index](../ja/docs/README.md) · [install](../ja/docs/guide/install.md) · [usage](../ja/docs/guide/usage.md) · [tools](../ja/docs/guide/tools.md) · [fallout4](../ja/docs/guide/fallout4.md) · [graphics](../ja/docs/guide/graphics.md) · [troubleshooting](../ja/docs/guide/troubleshooting.md) · [extensions](../ja/docs/guide/extensions.md)
-- **繁體中文** - [README](../zh-TW/README.md) · [index](../zh-TW/docs/README.md) · [install](../zh-TW/docs/guide/install.md) · [usage](../zh-TW/docs/guide/usage.md) · [tools](../zh-TW/docs/guide/tools.md) · [fallout4](../zh-TW/docs/guide/fallout4.md) · [graphics](../zh-TW/docs/guide/graphics.md) · [troubleshooting](../zh-TW/docs/guide/troubleshooting.md) · [extensions](../zh-TW/docs/guide/extensions.md)
-- **Čeština** - [README](../cs/README.md) · [index](../cs/docs/README.md) · [install](../cs/docs/guide/install.md) · [usage](../cs/docs/guide/usage.md) · [tools](../cs/docs/guide/tools.md) · [fallout4](../cs/docs/guide/fallout4.md) · [graphics](../cs/docs/guide/graphics.md) · [troubleshooting](../cs/docs/guide/troubleshooting.md) · [extensions](../cs/docs/guide/extensions.md)
-- **한국어** - [README](../ko/README.md) · [index](../ko/docs/README.md) · [install](../ko/docs/guide/install.md) · [usage](../ko/docs/guide/usage.md) · [tools](../ko/docs/guide/tools.md) · [fallout4](../ko/docs/guide/fallout4.md) · [graphics](../ko/docs/guide/graphics.md) · [troubleshooting](../ko/docs/guide/troubleshooting.md) · [extensions](../ko/docs/guide/extensions.md)
-- **Türkçe** - [README](../tr/README.md) · [index](../tr/docs/README.md) · [install](../tr/docs/guide/install.md) · [usage](../tr/docs/guide/usage.md) · [tools](../tr/docs/guide/tools.md) · [fallout4](../tr/docs/guide/fallout4.md) · [graphics](../tr/docs/guide/graphics.md) · [troubleshooting](../tr/docs/guide/troubleshooting.md) · [extensions](../tr/docs/guide/extensions.md)
-- **Nederlands** - [README](README.md) · [index](docs/README.md) · [install](docs/guide/install.md) · [usage](docs/guide/usage.md) · [tools](docs/guide/tools.md) · [fallout4](docs/guide/fallout4.md) · [graphics](docs/guide/graphics.md) · [troubleshooting](docs/guide/troubleshooting.md) · [extensions](docs/guide/extensions.md)
+## Vertalingen
 
-Al het andere is Engels. `docs/internals/` en `docs/project/` worden gelezen door mensen die ook de Rust lezen, `CHANGELOG.md` wordt gegenereerd, en `SECURITY.md` is ook niet
-vertaald. De eerste twee vertalen zou meer dan 28.000 woorden toevoegen om synchroon te houden voor lezers die ze niet nodig hebben.
+De pagina's die een speler nodig heeft, zijn in 15 talen vertaald. Het Engels is
+de referentie: als een vertaling het ermee oneens is, heeft het Engelse bestand
+gelijk.
 
-Elke vertaling draagt de hash van het Engelse bestand waaruit ze gemaakt is, en de CI faalt zolang die hash niet meer met het Engels overeenkomt; zie
-[`scripts/i18n-check.sh`](../../../scripts/i18n-check.sh). De vertaling wordt dan bijgewerkt en opnieuw gestempeld met `scripts/i18n-check.sh --fix`. Een verouderde vertaling
-wordt bijgewerkt, niet verwijderd.
+[Français](../fr/README.md) | [Русский](../ru/README.md) | [Deutsch](../de/README.md) | [Español](../es/README.md) | [Português (BR)](../pt-BR/README.md) | [简体中文](../zh-CN/README.md) | [Polski](../pl/README.md) | [Italiano](../it/README.md) | [Українська](../uk/README.md) | [日本語](../ja/README.md) | [繁體中文](../zh-TW/README.md) | [Čeština](../cs/README.md) | [한국어](../ko/README.md) | [Türkçe](../tr/README.md) | [Nederlands](README.md)
 
-Een taal is één map. `docs/i18n/<lang>/` spiegelt de wortel van de repository, dus `docs/i18n/de/docs/guide/install.md` is de Duitse `docs/guide/install.md`. Daarom is een link
-tussen twee vertaalde pagina's dezelfde tekenreeks als de link tussen hun Engelse originelen, en is het opheffen van een taal één `rm -r`.
+Al het andere is Engels: `docs/internals/`, `docs/project/`, `CHANGELOG.md` en
+`SECURITY.md`. Elke vertaling draagt de hash van het Engelse bestand waaruit ze
+gemaakt is, en de CI faalt tot een verouderde vertaling is bijgewerkt en opnieuw
+gestempeld ([internals/contributing.md](../../../docs/internals/contributing.md#build-and-test), Engels).
 
 ## Beleid voor codeondertekening
 
@@ -450,12 +564,12 @@ Offline mode (Preferences, Nexus) stopt elke verbinding met Nexus en de dagelijk
 
 | Gegevens | Opgeslagen of verstuurd | Waar, en waarom |
 |---|---|---|
-| Voorkeuren, instantielijst, spel- en add-on-definities | opgeslagen | `~/.config/Colony/Eidos/` |
+| Voorkeuren, instantielijst, speldefinities en extensiemanifesten | opgeslagen | `~/.config/Colony/Eidos/` |
 | Instanties, tool-runtimes, sessielogs | opgeslagen | `~/.local/share/Colony/Eidos/`, of de map die je voor een draagbare instantie gekozen hebt |
 | LOOT-masterlists | opgeslagen | `~/.cache/Colony/Eidos/loot/` |
 | Releasecontrole | verstuurd | Bij de start, hooguit eens per dag, één verzoek aan `api.github.com/repos/Project-Colony/Eidos/releases/latest`. Eidos leest alleen de releasetag en downloadt niets. Het staat standaard aan en uit in Preferences, en wordt overgeslagen in offlinemodus en voor een kopie die onder `/usr` buiten `/usr/local` is geïnstalleerd, die een pakketbeheerder bijwerkt. [Privacyverklaring van GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) |
 | Aanmelden bij Nexus | verstuurd | Aanmelden opent `users.nexusmods.com` in je browser, die het resultaat teruggeeft aan een luisteraar die Eidos alleen voor die aanmelding op `127.0.0.1` opent. Eidos ruilt het daarna in voor tokens bij `users.nexusmods.com/oauth/token` en haalt de publieke sleutels op waarmee Nexus ze ondertekent. [Privacybeleid van Nexus Mods](https://help.nexusmods.com/article/20-privacy-policy) |
-| Nexus-inloggegevens | opgeslagen | De access- en refreshtokens, in `~/.config/Colony/Eidos/nexus.ini` met modus 0600. Een regel `api_key=` die een oudere Eidos daar geschreven heeft, blijft staan maar wordt nooit gelezen; verwijder hem gerust. |
+| Nexus-inloggegevens | opgeslagen | De access- en refreshtokens, in `~/.config/Colony/Eidos/nexus.ini` met modus 0600. Een regel `api_key=` die een oudere Eidos daar geschreven heeft, blijft staan maar wordt nooit gelezen. Je kunt hem verwijderen. |
 | Nexus-verzoeken | verstuurd | `api.nexusmods.com`, wanneer je een Nexus-functie gebruikt: je accountnaam en premiumstatus, details van mods en bestanden, updatecontroles, collecties en downloadlinks. Je endorsements en gevolgde mods worden bij elke updatecontrole gelezen en geschreven wanneer je op Endorse of Track drukt. Modvereisten, beschrijvingen en changelogs, en het zoeken naar collecties, gaan naar `api.nexusmods.com/v2/graphql`. Elk verzoek draagt je access-token en noemt Eidos en zijn versie. |
 | Nexus-downloads | verstuurd | De bestanden waar je om vraagt, van de CDN-host van Nexus die de downloadlink noemt, opgeslagen in de downloadmap van de instantie met naast elk ervan een `.meta` in MO2-formaat. |
 | `nxm://`-links | opgeslagen | `eidos nxm --register`, dat `install.sh` voor je uitvoert, schrijft `~/.local/share/applications/eidos-nxm.desktop` en maakt dat via `xdg-mime` de handler voor `nxm://`, zodat de knop Mod Manager Download van de site zijn link aan Eidos geeft. Het Arch-pakket installeert hetzelfde item systeembreed. |
@@ -467,7 +581,7 @@ Offline mode (Preferences, Nexus) stopt elke verbinding met Nexus en de dagelijk
 | Snelkoppelingen | opgeslagen | `install.sh` schrijft `eidos.desktop` en zijn pictogrammen onder `~/.local/share`; een snelkoppeling naar een tool of profiel die je maakt, komt in `~/.local/share/applications`. |
 | Desktopmeldingen | geen van beide | Standaard uit. Wanneer aan, gaan ze via D-Bus (`org.freedesktop.Notifications`) naar de meldingsservice van je desktop en noemen ze de taak die eindigde. |
 | Links die je opent | geen van beide | Modpagina's en andere links openen in je eigen browser via `xdg-open`. |
-| Add-ons | geen van beide | Extensies die je installeert, draaien als eigen programma's op je machine; wat ze doen is hun zaak. |
+| Extensies | geen van beide | [Extensies](docs/guide/extensions.md) die je installeert, draaien als eigen programma's op je machine. Deze tabel dekt niet wat ze doen. |
 
 ## Licentie
 
@@ -480,9 +594,20 @@ De oorspronkelijke code van Eidos valt onder GPL-3.0-or-later; zie [LICENSE](../
 
 De andere Rust-crates in de binaire bestanden behouden hun eigen licenties (MIT, Apache-2.0, BSD en dergelijke). De releasebundel bevat hun vermeldingen in `licenses/crates/`, met een index van elke crate en zijn licentie.
 
-De binaire bestanden bevatten ook acht echte herdistribueerbare DLL's van Microsoft DirectX (`d3dcompiler_47`, `d3dcompiler_43`, `d3dx9_43` en `d3dx11_43`, 32- en 64-bits), gzip-gecomprimeerd opgeslagen
-(7,9 MB in plaats van 17,9 MB), die Eidos uitpakt en in het prefix van het spel plaatst wanneer een mod of tool ze nodig heeft. Ze blijven onder de herdistributievoorwaarden van Microsoft vallen; zie hun
+De binaire bestanden bevatten ook acht herdistribueerbare DirectX-DLL's van Microsoft zelf (`d3dcompiler_47`, `d3dcompiler_43`, `d3dx9_43` en `d3dx11_43`, 32- en 64-bits), gzip-gecomprimeerd opgeslagen
+(7,9 MB in plaats van 17,9 MB). Eidos pakt ze uit in het prefix van het spel wanneer een mod of tool ze nodig heeft. Ze blijven onder de herdistributievoorwaarden van Microsoft vallen; zie hun
 [herkomst](../../../crates/eidos-gamefeatures/assets/PROVENANCE.md).
 
 De releasebundel bevat onder `runtimes/` ook de installatieprogramma's van Visual C++ 2015-2022 van Microsoft, het installatieprogramma van de .NET 8 Desktop Runtime en de zip van de .NET 10-runtime, zoals Microsoft ze publiceert.
 Hun voorwaarden staan in `licenses/microsoft-runtimes/` (`vc_redist.txt`, `dotnet.txt`).
+
+### Met dank aan
+
+- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) en
+  [usvfs](https://github.com/ModOrganizer2/usvfs): Eidos volgt hun gedrag, en de
+  MO2-compatibiliteit is tegen hun broncode gecontroleerd
+- [LOOT](https://loot.github.io/): de sorteermotor, via libloot
+- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager),
+  [Limo](https://github.com/limo-app/limo) en de andere Linux-managers:
+  [project/landscape.md](../../../docs/project/landscape.md) (Engels) vergelijkt
+  Eidos met elk ervan
