@@ -1,64 +1,68 @@
-<!-- eidos-i18n: source=README.md sha=8ba0ea0b59cd78f1daad087b34ac73ba4779f717 -->
+<!-- eidos-i18n: source=README.md sha=38e5a9b2ca920843d915c64d86cd6b89d8719221 -->
 
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-512.png">
-  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Eidos" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/brand/png/eidos-logo-1024.png">
+  <img src="../../../assets/brand/png/eidos-logo-light-1024.png" alt="Eidos 标志:一个横杠断开的 E,旁边是一个空心菱形" width="280">
 </picture>
 
-**从不碰你游戏文件夹的原生 Linux 模组管理器。**
+# Eidos
+
+原生 Linux 模组管理器,用起来像 Mod Organizer 2,
+从不写入你的游戏文件夹。
+
+[![Latest release](https://img.shields.io/github/v/release/Project-Colony/Eidos?label=release&color=801f2c)](https://github.com/Project-Colony/Eidos/releases/latest)
+[![CI](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-801f2c)](../../../LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-801f2c)](#安装)
+[![Colony app: system](https://img.shields.io/badge/Colony-system-801f2c)](https://github.com/Project-Colony/Colony)
+
+[安装](#安装) | [Steam 启动选项](#steam-启动选项) | [支持的游戏](#支持的游戏) | [文档](docs/README.md) | [翻译](#翻译) | [隐私](#隐私) | [发行版](https://github.com/Project-Colony/Eidos/releases)
 
 </div>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](../../../LICENSE)
-[![Colony app](https://img.shields.io/badge/Colony-system-purple)](https://github.com/Project-Colony/Colony)
-[![Platforms](https://img.shields.io/badge/platforms-linux-lightgrey)](#安装)
-
-Eidos 给 Linux 上的 Bethesda 游戏带来 Mod Organizer 2 在 Windows 上给它们的东西:
-一份每次启动时合成的模组合并视图。它用 Linux 的挂载命名空间和 FUSE,而不是 Windows API
-挂钩,管理器本身不需要 Wine。不往游戏文件夹里复制任何文件,所以事后没有什么要清理。Eidos 还带有
+在 Linux 上,Mod Organizer 2 运行在 Wine 里。Limo 往游戏文件夹里写链接,
+Fluorine-Manager 挂载一份系统上每个程序都看得见的模组视图。Eidos 是一个原生程序,
+每次启动时为你的模组建立一份合并视图:一个位于挂载命名空间内、只有游戏的进程看得见的
+FUSE 挂载。不往游戏文件夹里复制任何东西,所以崩溃之后没有什么要清理。Eidos 带有
+Skyrim、Fallout、Oblivion、Morrowind、Starfield 和 Enderal 的游戏定义,也带有
 Stellar Blade、Stardew Valley、7 Days to Die 和 Crimson Desert 的定义。
 
-Steam 版本从游戏的启动选项运行 Eidos。Heroic 或 Legendary 里的 GOG 和 Epic 版本则把它当作
-包装程序运行。游戏总是通过拥有该副本的商店启动;Eidos 从不自己用 Proton 启动它。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../../assets/screenshots/main-window.png">
+  <img src="../../../assets/screenshots/main-window-light.png" alt="Eidos 主窗口,打开的是一个 Skyrim Special Edition 实例。左侧:按优先级排列的模组列表,分在名为 Essentials、User Interface 和 Gameplay 的彩色分隔符下,底部是 Overwrite 行。右侧:Plugins 标签页,显示加载顺序、每个插件的模组索引和一个 Sort with LOOT 按钮。" width="100%">
+</picture>
 
-```
-Steam ──> eidos-gui %command% ──> [ private namespace ]
-                                  │  mods ⊕ game  ──> what the game sees
-                                  └─ dies with the game; the install stays pristine
-```
-
-> **状态:** Skyrim SE 每天都在通过 Eidos 游玩,带着 SKSE、script extender 预加载器、
-> Creation Club、LOOT 排过序的加载顺序和按配置档案分开的存档。目前只有一个游戏系列在真实
-> 游玩中得到验证。另外十款 Bethesda 游戏和四款其他游戏已经接好线,等着测试者。
+> [!NOTE]
+> 作者每天都通过 Eidos 玩 Skyrim SE,带着 SKSE、script extender 预加载器、
+> Creation Club、LOOT 排过序的加载顺序和按配置档案分开的存档。目前只有这一个游戏系列在
+> 真实游玩中得到验证。另外十款 Bethesda 游戏和四款其他游戏已经接好线,需要测试者
+> (见[支持的游戏](#支持的游戏))。这些游戏的测试结果请提交到
+> [issue 跟踪器](https://github.com/Project-Colony/Eidos/issues)。
 
 ## 为什么是 Eidos
 
-合并视图挂载在一个私有的挂载命名空间里,只有游戏的进程树看得见它。其他程序,包括第二个游戏,
-永远看不到它,也不需要为它授权。游戏退出或被杀掉,或者机器断电时,命名空间随它的进程一起消失,
-安装目录与原先一样。
-
-每个配置档案拥有自己的模组列表、插件顺序、INI 和存档。启动时,插件文件和存档文件夹会被
-bind-mount 到游戏自己的路径上,所以游戏写在那里的东西落进配置档案。切换配置档案就切换了
-这一切。
-
-Eidos 不需要 setuid 辅助程序,不需要系统守护进程,不用 `sudo setcap`,也不用改
-`/etc/fuse.conf`。FUSE 守护进程以你的用户身份为一次启动而运行,并随游戏退出。你只需安装一个程序,
-设置一条 Steam 启动选项。
-
-每次运行之前,Eidos 都会保留一份插件列表的快照。如果一次崩溃损坏了列表,Diagnostics 会把它与那份
-快照比较,Restore the pre-session order 会把旧顺序放回去。会抹掉你加载顺序的捕获会被拒绝,并说明
-原因。
-
-Test run 用配置档案的模组、不带模组,或只带选中且已启用的模组及其 master 来启动游戏。这次运行的存档、INI
-改动、插件状态、Overwrite 输出,以及其他 My Games 文件(包括日志),都进入 `<instance>/test-run/`。
-游戏退出时,Eidos 列出这五组,你对每一组决定保留还是丢弃。其他写入(例如 Wine 注册表)去它们一贯去的
-地方。Diagnostics 里的 Find the mod behind a problem 每次用一半的嫌疑模组外加它们所需的 master 做
-测试运行。每次运行之后你回答问题是否出现,Eidos 逐步缩小嫌疑范围,直到点出那个模组,或者彼此的
-master 互相需要的那些模组;200 个嫌疑对象大约需要 8 次运行。开始之前在列表里选中且已启用的模组在每一步都
-保持开启。细节见 [测试运行](docs/guide/usage.md#测试运行) 和
-[找出问题背后的模组](docs/guide/usage.md#找出问题背后的模组)。
+- 合并视图位于一个私有的挂载命名空间里,只有游戏的进程树看得见它。其他程序,
+  包括第二个游戏,看到的是真实的游戏文件夹。游戏退出或被杀掉,或者机器断电时,
+  命名空间随它的进程一起消失。
+- 每个配置档案拥有自己的 `modlist.txt`、`plugins.txt`、`loadorder.txt`、INI 和存档,
+  所有配置档案共用同一个 `mods/` 文件夹。启动时,配置档案的插件文件和存档文件夹会被
+  bind-mount 到游戏自己的路径上,所以切换配置档案会同时切换加载顺序和存档。
+- Eidos 不安装 setuid 辅助程序或系统守护进程,既不需要 `sudo setcap`,也不需要改
+  `/etc/fuse.conf`。FUSE 守护进程以你的用户身份为一次启动而运行,并随游戏退出。
+- 每次运行之前,Eidos 都会保存一份加载顺序的快照。如果一次崩溃损坏了 `plugins.txt`,
+  Diagnostics 标签页会把它与快照比较,*Restore the pre-session order* 会把旧顺序放回去。
+  如果游戏留下一个所有插件都被关闭的 `plugins.txt`,Eidos 会保留配置档案的加载顺序,
+  并说明原因。
+- *Test run* 用配置档案的模组、不带模组,或只带选中且已启用的模组及其 master 来启动游戏。
+  这次运行的存档、INI 改动、插件状态、Overwrite 输出和日志都进入 `<instance>/test-run/`,
+  游戏退出时你对每一组决定保留还是丢弃。这些之外的写入(例如写到 Wine 注册表)不会被重定向
+  ([测试运行](docs/guide/usage.md#测试运行))。
+- Eidos 在挂载时为只读的层建立一次索引,所以找一个文件只是一次哈希查找,而不是在每个
+  模组文件夹里检查一遍。在一个正常游玩的真实 Skyrim SE 实例上,这让读取存档从约 20 秒
+  降到 6 或 7 秒,单次会话的目录扫描从 560 万次降到 33.5 万次
+  ([internals/performance.md](../../../docs/internals/performance.md),英文)。
 
 ### 它与其他方案的对比
 
@@ -66,202 +70,260 @@ master 互相需要的那些模组;200 个嫌疑对象大约需要 8 次运行�
 |---|---|---|---|---|
 | 管理器原生运行 | 是 | 否,Wine 里的 Windows 程序 | 是(Qt 移植) | 是 |
 | 游戏目录不受触碰 | 是,始终 | 是 | 是 | 否,会往里写链接 |
-| 挂载对谁可见 | 只有游戏 | 只有游戏 | 整个系统 | 不适用 |
+| 合并视图对谁可见 | 只有游戏 | 只有游戏 | 整个系统 | 不适用 |
 | 崩溃后需要清理 | 无 | 无 | 残留挂载恢复 | 手动取消部署 |
 | Root 模组(ENB、预加载器) | 是,原生 | 需要插件 | 需要插件 | 部分支持 |
 | 需要的权限 | 无 | 无 | 改 `/etc/fuse.conf` | 无 |
 
-### 它有多快
+[project/landscape.md](../../../docs/project/landscape.md)(英文)有一张涵盖所有 Linux
+方案的更长的表。
 
-| | 之前 | 现在 |
-|---|---|---|
-| 读取一个存档 | ~20 秒 | 6-7 秒 |
-| 单次会话中的目录读取 | 560 万 | 33.5 万 |
+## 用起来像 Mod Organizer 2
 
-切换单元格是即时的。找一个文件以前要挨个问五十个模组,列一个文件夹要把这件事重复五十遍。现在只读的层
-在挂载时只索引一次,所以找一个文件只是一次哈希查找,文件夹合并后的列表也在挂载时只计算一次。这些数字来自
-一个正常游玩的真实实例,不是跑分:[internals/performance.md](../../internals/performance.md)。
+主窗口采用 MO2 的双栏布局。左侧的模组列表按优先级排列:列表中靠下的模组在文件冲突中胜过
+它上面的模组。底部的 Overwrite 行胜过所有模组,它存放游戏和你的工具通过合并视图写入的
+文件。右侧栏有显示加载顺序的 Plugins 标签页,以及 Data、Conflicts、Overwrite、Archives、
+Saves、Downloads 和 Diagnostics 标签页。配置档案、分隔符、分类和首次启动向导的用法与
+MO2 相同。
 
-### 前人的工作与致谢
+Eidos 读写 MO2 自己的文件,所以 MO2 的配置可以直接沿用:
 
-- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) 和
-  [usvfs](https://github.com/ModOrganizer2/usvfs):Eidos 复现的那套语义,以及它对照研究其行为
-  一致性的代码库
-- [LOOT](https://loot.github.io/):排序引擎,经由 libloot
-- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager)、
-  [Limo](https://github.com/limo-app/limo) 以及其他 Linux 管理器,它们证明有一个社区希望这件事
-  被解决
+- 用 CLF3 或 Jackify 安装的 Wabbajack 列表,或另一个 MO2 实例,会作为便携 Eidos 实例打开。
+  Eidos 读取它的 `mods/` 文件夹、每个 `profiles/<name>/modlist.txt` 和插件列表,并保留它的
+  `ModOrganizer.ini`。
+- Eidos 原地编辑模组的 `meta.ini`,不改动的每个键都逐字节保留,所以来自 MO2 的版本、
+  Nexus id、分类和点赞状态原样保留。
+- 隐藏的文件带 MO2 的 `.mohidden` 后缀,分类目录就是 MO2 的 `categories.dat` 和
+  `nexuscatmap.dat`,每个 Nexus 下载旁边都有一个 MO2 格式的 `.meta` 文件。
+- 配置档案菜单里的 *Import from MO2* 接管一个 MO2 配置档案的模组顺序和加载顺序
+  (终端里是 `eidos import <game> <mo2-profile>`)。Executables 对话框里的
+  *Import from ModOrganizer.ini* 添加 Wabbajack 列表或 MO2 实例的工具
+  (`eidos tool <game> import-mo2 --write`)。`eidos export` 写出 MO2 的 CSV 格式。
+
+## 一次启动的每一步
+
+```mermaid
+flowchart TB
+    accTitle: 通过 Eidos 启动游戏的过程
+    accDescr: 商店启动 eidos-gui,eidos-gui 运行 eidos play。eidos play 创建一个私有挂载命名空间,并在游戏的 Data 路径上放置一个 FUSE 联合,由 Overwrite、模组和游戏自己的 Data 文件夹组成。游戏读取合并视图,它的写入落进 Overwrite。其他程序只看到真实的游戏文件夹,而这个文件夹从不被写入。
+
+    STORE["Steam、Heroic 或 Legendary<br/>eidos-gui %command% 或包装程序"]
+    GUI["eidos-gui<br/>窗口,不挂载任何东西"]
+    CLI["eidos play<br/>挂载、运行游戏、卸载"]
+
+    subgraph NS["私有挂载命名空间,每次启动一个"]
+        subgraph STACK["Data 联合,最高层在前"]
+            OW["Overwrite<br/>可写的层"]
+            MODS["已启用的模组<br/>按优先级,最上面的胜出"]
+            BASE["游戏 Data<br/>最低层"]
+        end
+        VIEW["合并视图<br/>FUSE,位于游戏自己的 Data 路径"]
+        GAME["Proton 和游戏"]
+    end
+
+    DISK[("磁盘上的游戏文件夹<br/>从不写入")]
+    OTHER["其他程序<br/>文件管理器、备份、第二个游戏"]
+
+    STORE --> GUI
+    GUI -->|Run| CLI
+    CLI -->|创建| NS
+    OW ~~~ MODS ~~~ BASE
+    STACK --> VIEW
+    VIEW -->|提供给| GAME
+    GAME -.->|新增和改动的文件| OW
+    DISK -.->|bind mount| BASE
+    OTHER -->|只看到| DISK
+
+    classDef outside fill:#f2e9d0,stroke:#6e5a3e,color:#2b1d0e
+    classDef eidos fill:#801f2c,stroke:#b87333,color:#f2e9d0
+    classDef layer fill:#e6d9b6,stroke:#801f2c,color:#2b1d0e
+    classDef write fill:#f0e0c8,stroke:#b87333,stroke-width:2px,color:#2b1d0e
+    classDef disk fill:#e6d9b6,stroke:#2b1d0e,stroke-width:2px,color:#2b1d0e
+    class STORE,OTHER,GAME outside
+    class GUI,CLI,VIEW eidos
+    class MODS,BASE layer
+    class OW write
+    class DISK disk
+    style NS fill:transparent,stroke:#9c6b3c,stroke-width:2px,stroke-dasharray: 6 4
+    style STACK fill:transparent,stroke:#9c6b3c
+```
+
+酒红色的方框是 Eidos 的组成部分。带铜色边框的 Overwrite 是唯一可写的层。
+
+1. 商店带着游戏的命令启动 `eidos-gui`:Steam 通过游戏的启动选项,Heroic 或 Legendary
+   通过被设为游戏包装程序的 Eidos。此时还没有挂载任何东西。
+2. *Run* 启动 `eidos play`,它创建一个私有挂载命名空间。
+3. 在命名空间内,`eidos play` 把游戏真实的 Data 文件夹作为最低层 bind-mount 进实例,
+   并在游戏自己的 Data 路径上挂载合并视图:已启用的模组按优先级位于 Data 文件夹之上,
+   Overwrite 在最上面,是唯一可写的层。
+4. 配置档案的存档和插件文件被 bind-mount 到游戏的路径上。需要 root 模组时,第二个联合
+   覆盖游戏根目录。
+5. Proton 和游戏在命名空间内,按商店传来的命令启动。Eidos 从不自己用 Proton 启动游戏。
+   游戏退出时,命名空间及其挂载随之消失。
+
+[internals/architecture.md](../../../docs/internals/architecture.md)(英文)解释了设计,
+以及为什么用 FUSE。
 
 ## 它做什么
 
-### 模组
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/conflicts-pane.png" width="100%" alt="Conflicts 标签页:七个互相冲突的模组,以及每个模组赢下的争用文件数;接着是所选模组 Skyrim 202X 的八个争用贴图文件,每个都标明它胜出,或输给 Cathedral Landscapes 或 Majestic Mountains;还有一个档案内部文件冲突及其胜出者"><br><sub>Conflicts:每个争用文件,以及赢下它的模组</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/executables-dialog.png" width="100%" alt="选中 DynDOLOD 的 Executables 对话框:它的路径,它的前置组件(三个随 Eidos 附带的 DLL,以及未找到的 .NET 10),保持为 Overwrite 的 Capture output into,以及 Pin to top、Hide from picker 和 Desktop shortcut 按钮"><br><sub>Executables:工具的前置组件,以及它的输出去向</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/data-pane.png" width="100%" alt="Data 标签页:以树形显示合并后的 Data 文件夹,标出提供每个文件夹和文件的模组或 Overwrite,每行都有 Reveal、View 和 Hide 按钮"><br><sub>Data:以树形显示的合并视图,以及每个文件来自哪个模组</sub></td>
+    <td width="50%" valign="top"><img src="../../../assets/screenshots/diagnostics-pane.png" width="100%" alt="未发现问题的 Diagnostics 标签页:卡片依次是带 Freeze this version 按钮的游戏文件、窗口大小、FUSE passthrough、九个无法检查记录上限的插件、master、留在 Overwrite 里的生成文件、带 Rebuild prefix 按钮的 Proton 版本、一个没有插件加载的档案,以及已加载的八个 script extender 插件"><br><sub>Diagnostics:运行前后检查的内容</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="../../../assets/screenshots/fomod-installer-top.jpg" width="100%" alt="处于 2 步中第 1 步的 FOMOD 安装程序:在 1K、2K 或 4K 贴图之间选择,两个可选附加项,所选选项的预览图和描述"><br><sub>FOMOD 安装程序,带选项的图片和描述</sub></td>
+  </tr>
+</table>
 
-Eidos 安装简单压缩包、FOMOD 向导、Wrye Bash 的 BAIN 包、带有受支持 OBMM 脚本的 OMOD 容器,
-其余的都交给手动选择器。Root 模组(script extender 预加载器、ENB、Engine Fixes)原生支持,
-不需要 Root Builder 插件,也不往你的安装目录里复制任何东西。你可以隐藏单个文件、用分隔符给模组分组、
-把一个选择移到目标位置、为每个模组保留备注和分类,并导入 MO2 配置档案。
+### 模组与插件
 
-这份列表的用法和 MO2 的一样:八个可选列并可按其中任意一列排序、按分类或按来源分组、双击手势、输入即
-跳转、每个模组各自的备份(在你还原之前它们不起作用),以及对布局不会被本游戏加载、或是为另一个游戏下载
-的模组给出的标记。筛选器按 Nexus 状态(已点赞、已追踪、有更新)、备注、隐藏文件和内容类型(插件、档案、
-贴图、网格、脚本、声音等)挑出模组。文件树可以新建文件夹、重命名、删除和打开文件,并且不用启动任何东西
-就能预览图片和文本。
+- Eidos 安装简单压缩包、FOMOD 向导、Wrye Bash 的 BAIN 包、带有受支持 OBMM 脚本的 OMOD
+  容器,其余的都交给手动选择器。重新安装或更新 FOMOD 模组时,向导会按上次安装的回答打开。
+- Root 模组(script extender 预加载器、ENB、Engine Fixes)不需要 Root Builder 插件就能工作。
+- 加载顺序内置 LOOT 排序、与游戏计算方式一致的模组索引、缺失 master 的警告,并把你的 DLC
+  和 Creation Club 内容显示为未管理的条目。被 LOOT 标记为 dirty 的插件,由 xEdit 的
+  QuickAutoClean 清理进一个 `Cleaned plugins` 模组,绝不原地修改。
+- Ctrl+Z 和 Ctrl+Shift+Z 撤销和重做对模组列表和加载顺序的改动。对于 Skyrim 和 Fallout 4
+  的存档,禁用或移除一个被配置档案最新三个存档之一用到的模组时,会先询问并点出插件。
 
-Ctrl+Z 和 Ctrl+Shift+Z 撤销和重做对模组列表和加载顺序的改动。禁用或移除一个被配置档案最新三个存档之一
-用到的模组时,会先询问并点出插件(Skyrim 和 Fallout 4 的存档)。重新安装或更新 FOMOD 模组时,向导会按
-上次安装的回答打开。模组的 Information 会列出它需要的模组和需要它的模组,依据已启用插件的 master 读出。
+模组列表的列、筛选器和鼠标手势见 [usage.md](docs/guide/usage.md#模组列表),
+窗口的每个标签页见[标签页](docs/guide/usage.md#标签页)。
 
-### 插件
+### 实例与配置档案
 
-加载顺序内置 LOOT 排序、与游戏计算方式一致的模组索引、缺失 master 的警告,并把你的 DLC 和 Creation Club
-内容显示为未管理的条目。标题统计每个索引空间(full、medium、light)已用的槽位。悬停在插件上会显示它的作者、
-描述和头部版本。在 Skyrim 引擎上,游戏会加载同名 INI 的插件会被标出。
-
-被 LOOT 标记为 dirty 的插件,由 xEdit 的 QuickAutoClean 清理进一个 `Cleaned plugins` 模组,绝不原地修改。
-Flag as light 会把插件的 light 副本写进一个新模组,并在最新存档之一把该插件作为 full 插件加载时拒绝
-(Skyrim 和 Fallout 4 的存档)。
-
-### 实例
-
-实例可以是全局的,放在 `~/.local/share/Colony/Eidos/instances/` 下,也可以是便携的:一个放在你想要的任何
-地方(第二块硬盘、游戏分区)的自包含文件夹,可移动、相互隔离,和 MO2 的一样。便携实例会跨会话被记住。GUI、
-Steam 启动和每条 CLI 命令都跟随你上次用过的那个,而且凡是接受游戏 id 的命令,同样接受这个文件夹。细节见
-[usage.md](docs/guide/usage.md#实例全局与便携)。
-
-实例也可以从实例里游戏文件夹的副本运行游戏。Eidos 第一次打开 Wabbajack 列表时,会运行列表自己的副本:它的
-`ModOrganizer.ini` 指明的文件夹,否则是 `Stock Game` 或 `Game Root` 文件夹。Diagnostics 里 Game files 卡片上的
-Freeze this version 会把商店安装复制到 `<instance>/Stock Game`,所以商店更新不再改变游戏所运行的文件。两个
-文件夹位于同一个能共享数据块的文件系统上(例如 btrfs 或 XFS)时,副本与商店安装共享这些块(reflink)。在 ext4
-上,或跨两个文件系统时,它是完整复制,会先显示大小和剩余空间。商店仍然启动游戏。Return to the store version
-和 Delete the copy 可以撤销它,终端里的
-`eidos stock-game <instance> [use <folder> | store | freeze [--yes] | delete --yes]` 做同样的事。Morrowind,
-以及 `bUseMyGamesDirectory=0` 的 Oblivion,不能从副本运行。细节见
-[usage.md](docs/guide/usage.md#游戏文件商店安装或副本)。
-
-### 配置档案
-
-每个配置档案各有自己的模组顺序、插件状态、INI 和存档。存档会被解析并与你当前的插件比对,还有一个按钮可以
-启用某个存档所需要的东西,并在每次会话之后复制回前缀供 Steam Cloud 使用。Steam Cloud 从另一台设备带来
-的存档,或者不经 Eidos 的启动留在前缀里的存档,会列在 Saves 标签页上。Import 把它们复制进配置档案,名字
-已被配置档案使用的存档会以新的 `orphan-` 名字进来,而不是替换它。
-
-配置档案可以为它的游戏和工具运行带上启动变量和包装程序(在 INI 编辑器里,每行一个 `env=NAME=value` 和
-`wrapper=command`)。对于 Skyrim SE、Enderal SE 和 Fallout 4,Diagnostics 里的 Display 卡片会在配置档案的
-INI 副本里设置窗口大小和模式。Backups 保留配置档案 INI 的还原点,Eidos 在每次 BethINI Pie 运行之前也会做
-一个。配置档案的桌面快捷方式通过它的商店启动游戏。`eidos sessions` 列出已记录的运行,并把其中一个与当前
-状态比较。
+- 实例可以是全局的,放在 `~/.local/share/Colony/Eidos/instances/` 下,也可以是便携的:
+  一个可以放在任何地方、随意移动的自包含文件夹,和 MO2 的便携实例一样。窗口、Steam 启动
+  和每条 CLI 命令都使用你上次用过的那个,而且每条命令都接受实例文件夹来代替游戏 id
+  ([usage.md](docs/guide/usage.md#实例全局与便携))。
+- 存档属于配置档案。对于 Skyrim 和 Fallout 4 的存档,Eidos 会把每个存档与你当前的插件
+  比对,并提供一个按钮来启用它所需要的东西。每次会话之后,最新的存档会被复制回前缀,
+  供 Steam Cloud 使用。
+- 实例可以从游戏文件夹的副本运行游戏:Wabbajack 列表自己的副本,或
+  *Freeze this version* 制作的副本,这样商店更新不会改变游戏所运行的文件
+  ([usage.md](docs/guide/usage.md#游戏文件商店安装或副本))。
+- 配置档案可以为它的游戏和工具运行带上启动变量和包装程序,*Backups* 保留它的模组列表、
+  加载顺序和 INI 的还原点。`eidos sessions` 列出已记录的运行,并把其中一个与当前状态比较。
+- Eidos 1.18.4 及更早版本把文件放在 `~/.config/eidos/`、`~/.local/share/eidos/` 和
+  `~/.local/state/`。更新的版本第一次启动时,会把它们迁移到[隐私](#隐私)下列出的
+  Colony 文件夹([internals/paths.md](../../../docs/internals/paths.md#moving-off-the-old-layout),英文)。
 
 ### Nexus
 
-连接账号后,可以接收 Mod Manager Download 链接、检查更新,并查看作者及其个人资料。每个模组都在它的文件来自
-的那个 Nexus 域名上被检查、点赞和链接,所以 Enderal SE 实例里的 Skyrim SE 模组仍留在 Skyrim SE 的网站上。
-更新沿着作者在 Nexus 上设定的后继链走,用新文件替换模组的文件夹(会提供旧文件夹的备份),保留它的优先级
-和启用状态,并重放安装时存储的 FOMOD 回答。在高级账户上,终端里的 `eidos nexus update <instance> --apply`
-做同样的事,免费账户上则打印文件页面。Track 和 Endorse 在模组菜单里,每次更新检查都会把它们与你的 Nexus 账户
-同步。模组的 Information 有一个 Nexus page 标签页,以纯文本显示它的描述和更新日志,它的 General 标签页末尾
-则是上一次更新改变了什么:新增、删除和大小改变的文件,以及新增或移除的 master。Install downloads when they
-finish(Preferences, Nexus,默认关闭)会在窗口开着时,下载一完成就安装它。
-
-合集按它们的配方安装,可以中断后继续,并明确报告不支持的步骤。匹配时会核对确切的来源文件;不完整的旧元数据
-仍标记为未验证。集合窗格可以浏览和搜索为某款游戏发布的集合,显示已安装集合是否有较新的修订版,并带免费账户
-一页一页地走完缺失的文件。当一次拖动破坏了集合的顺序规则时,Diagnostics 会说明,Restore collection order 把
-它的模组放回去。Downloads 标签页可以筛选、排序、隐藏和删除压缩包。Offline mode(Preferences, Nexus)会停止
-访问 Nexus,以及每天一次的发行版检查。
+- 在浏览器中登录 Nexus 后,Eidos 可以接收网站的 Mod Manager Download 链接、检查更新并
+  显示作者。`eidos nxm --register`(`install.sh` 会替你运行)让 Eidos 成为 `nxm://` 处理器。
+- 更新沿着作者在 Nexus 上设定的后继链走,用新文件替换模组的文件夹,并提供旧文件夹的备份。
+  模组保留它的优先级和启用状态,安装时存储的 FOMOD 回答会被重放。
+- 合集按它们的配方安装,进度可以中断后继续,并报告 Eidos 不支持的步骤。在免费账户上,
+  Eidos 依次打开每个缺失的必需文件的 Nexus 页面,由你按下页面上的下载按钮
+  ([usage.md](docs/guide/usage.md#安装-nexus-集合))。
+- *Offline mode*(Preferences, Nexus)会停止访问 Nexus,以及每天一次的发行版检查。
 
 ### 工具
 
-xEdit、BodySlide、DynDOLOD 和其他模组工具穿过合并视图,在游戏的 Wine 前缀里运行(Steam 的 Proton 前缀,
-或 Heroic 建好的那个)。它们看得见你的模组,它们的输出落进 Overwrite,一次点击就能把它变成一个真正的模组。对于
-Skyrim SE,Eidos 会在游戏文件夹里、某个模组里,或者你放在游戏旁边的工具文件夹里找到 SSEEdit、SSEEdit
-QuickAutoClean、PGPatcher、Pandora、Nemesis、FNIS、BodySlide、DynDOLOD、TexGen、xLODGen、Synthesis 和
-BethINI Pie,并为每个配上它需要的运行时。其他游戏有各自的列表。Pandora、Nemesis、FNIS、BodySlide 和 Synthesis
-把输出写进一个具名的模组(`Nemesis Output` 等)。
+- xEdit、BodySlide、DynDOLOD 和其他模组工具穿过合并视图,在游戏的 Wine 前缀里运行
+  (Steam 的 Proton 前缀,或 Heroic 建好的那个)。它们写入的内容落进 Overwrite,
+  *Create mod...* 把它移进一个新模组。
+- 对于 Skyrim SE,Eidos 会在游戏文件夹里、某个模组里,或者你放在游戏旁边的工具文件夹里
+  找到 SSEEdit、SSEEdit QuickAutoClean、PGPatcher、Pandora、Nemesis、FNIS、BodySlide、
+  DynDOLOD、TexGen、xLODGen、Synthesis 和 BethINI Pie,并为每个配上它需要的运行时。
+  其他游戏有各自的列表。
+- 在你安装某个工具的前置组件之前,什么也不会下载。发行版捆绑包带有 Microsoft 的
+  Visual C++ 2015-2022 和 .NET 8 Desktop Runtime 安装程序,以及 .NET 10 运行时。
+  没有捆绑包时,Eidos 从 Microsoft 下载同样的文件,每个都按 Eidos 内置的 SHA-256 核对。
 
-发行版捆绑包带有 Microsoft 的 Visual C++ 2015-2022 和 .NET 8 Desktop Runtime 安装程序,以及 .NET 10 运行时。
-Eidos 用这些安装程序安装 `vcrun2022` 和 .NET 8,不经 winetricks;没有捆绑包时,它从 Microsoft 下载同样的文件,
-每个都按 Eidos 内置的 SHA-256 核对。Synthesis 需要 .NET 10 SDK,那是约 300 MB 的下载,捆绑包不附带。其他前置
-组件(.NET Framework 4.8、XACT 和较旧的 .NET 版本)仍走 winetricks。在你要求安装某个工具的前置组件之前,什么也
-不会下载。
-
-把你用的工具钉住,把不用的隐藏,当某个工具本身就是一个 Steam 应用时给它自己的 Steam AppID,还可以写一个
-`.desktop` 快捷方式,让它穿过合并视图启动,完全不用打开 Eidos。`eidos tool <game> import-mo2` 列出列表文件夹的
-`ModOrganizer.ini` 里的可执行文件,`--write` 把它们加进来。Data 标签页里的 exe 可以运行一次或添加为工具,
-`eidos tool <instance> run --exe <path>` 在终端里运行一个。打开 Ask before playing 后,当生成器的输出已过期时
-Run 会先询问。
-
-Stop 结束正在运行的游戏或工具。File 菜单在游戏的前缀里运行 winecfg、regedit、Wine 文件管理器和 Windows 卸载
-程序。Diagnostics 里的 Rebuild prefix 会重命名前缀,让 Steam 创建一个新的,不删除任何东西。
-`eidos shell <instance>` 在合并视图里打开一个 shell,或运行 `--` 之后给出的命令,它写入的内容落进 Overwrite。
-
-窗口处于后台时,Eidos 可以在工具运行、集合安装、打包或解包,或者最后一个正在运行的下载结束,以及 LOOT 排序失败
-时发送桌面通知。Preferences 里的 Notify the desktop when a long job ends 会打开它;默认关闭。
+[guide/tools.md](docs/guide/tools.md) 介绍每个工具的设置、运行时和输出。
 
 ### 诊断
 
-Diagnostics 标签页列出缺失的 master、无主的档案、模组列表漂移和损坏的插件集合,以及一次运行之后 script extender
-自己的日志说实际加载了什么。它还报告:
+Diagnostics 标签页列出缺失的 master、没有插件加载的档案、模组列表漂移和损坏的加载顺序,
+以及一次运行之后 script extender 的日志列为已加载的插件。其他卡片检查 script extender
+是否与游戏版本相符,以及 Steam 启动选项、Proton 版本、DLSS 所需的 `PROTON_ENABLE_NVAPI`、
+`enblocal.ini`、`vm.max_map_count` 和上一次会话的崩溃日志;所有卡片列在
+[troubleshooting.md](docs/guide/troubleshooting.md#health-卡片)。
 
-- 缺失的、或与游戏版本不匹配的 script extender
-- 自上次正常启动以来发生了变化的游戏
-- 没有启动 Eidos、或后面没有 `%command%` 的 Steam 启动选项
-- 比最后设置前缀的那个更旧的 Proton,或来自 Flatpak 版 Steam 的 Proton
-- DLSS 缺少的 `PROTON_ENABLE_NVAPI`,以及会让 Community Shaders 的帧生成失效的独占全屏
-- 没有 `LinuxVersion=true` 的 `enblocal.ini`
-- 上一次会话的崩溃日志及其点名的模组
-- 缺失或被禁用的 Nexus 前置要求
-- 是另一个程序或缺失文件的 `nxm://` 处理器
-- 会让游戏忽略 `plugins.txt` 的 `sTestFile` 行
-- Starfield 里已启用的 `.esp` 插件,以及无效或不成对的 blueprint 插件
-- 散装文件输给它所修补的模组的补丁
-- 其 script extender 的 Papyrus 脚本副本胜过 extender 自带脚本的模组
-- 过低的 `vm.max_map_count` 或打开文件数限制
-- 位于 Windows 文件系统上的游戏文件
-- 不是游戏 Data 文件夹的 BodySlide 数据路径,以及 `Overwrite/Root` 里本该在 Data 里的文件夹
-- 把工具指向另一个游戏文件夹的列表 `ModOrganizer.ini`
-- 缺失的、或没有游戏可执行文件的游戏副本
+*Find the mod behind a problem* 每次用一半的嫌疑模组重复测试运行,所以 200 个嫌疑对象
+大约需要 8 次运行([usage.md](docs/guide/usage.md#找出问题背后的模组))。
+`eidos check <instance> [--json]` 运行不需要窗口的检查,发现问题时以 1 退出。
+*Copy report* 复制一份报告,你的主目录写作 `~`,用户名写作 `<user>`;Data 标签页上的
+*Save tree* 写出合并后的 Data 树并注明每个文件的来源,按同样方式脱敏。
 
-`eidos check <instance> [--json]` 运行不需要窗口的检查,发现问题时以 1 退出。Copy report 复制一份报告,你的
-主目录写作 `~`,用户名写作 `<user>`;Data 标签页上的 Save tree 写出合并后的 Data 树并注明每个文件的来源,按同样
-方式脱敏。
+## 支持的游戏
 
-有关替换保护、BSA/BA2 内部文件冲突、SKSE 静态诊断、生成记录及其局限,请参阅
-[完整性检查与生成文件](../../internals/integrity.md)(英文)。
+| 游戏 | 状态 | 说明 |
+|---|---|---|
+| Skyrim Special Edition 和 Anniversary Edition | 每天游玩 | SKSE、预加载器、Creation Club、LOOT |
+| Fallout 4 | 端到端接好,需要测试者 | 自动换用 F4SE、archive invalidation、星号加载顺序、LOOT、`.fos` 存档([guide/fallout4.md](docs/guide/fallout4.md)) |
+| Skyrim LE、Skyrim VR、Enderal SE、Fallout 4 VR、Starfield | 已接好,需要测试者 | |
+| Fallout 3、Fallout NV、Oblivion、Morrowind | 已接好,需要测试者 | 游戏按文件日期排列插件;Eidos 只在挂载内设置这些日期,每个配置档案一份顺序 |
+| Stellar Blade | 已接好,需要测试者 | `~mods` 里的 Unreal `.pak` 模组 |
+| Stardew Valley | 已接好,需要测试者 | SMAPI 模组,SMAPI 需单独安装;仅限在 Proton 下运行的 Windows 版 |
+| 7 Days to Die | 已接好,需要测试者 | 游戏旁边的 `Mods/` 文件夹 |
+| Crimson Desert | 已接好,需要测试者 | 仅代码模组(ASI、ReShade、`bin64` 里的加载器 DLL);不支持 PAZ 数据模组 |
 
-### 它把自己的文件放在哪
-
-Eidos 使用 Colony 家族里每个程序都用的布局:`~/.config/Colony/Eidos/` 存放你选择的东西(偏好设置、你的 Nexus
-会话、你的实例列表、你写的游戏与附加定义),`~/.local/share/Colony/Eidos/` 存放全局实例、工具运行时(下载的,
-或由 `install.sh` 从捆绑包复制来的)和会话日志,`~/.cache/Colony/Eidos/` 存放 LOOT 主列表。在实例内部,
-`Stock Game` 放着冻结的游戏副本,`test-run/` 放着等待复查的测试运行。
-
-更早的 Eidos 把文件放在 `~/.config/eidos/`、`~/.local/share/eidos/` 和 `~/.local/state/`。升级后的第一次启动会把
-它们迁移过来,在日志里说明,并让旧目录保持原样。迁移完成之前,Eidos 会继续使用旧文件。详情见
-[internals/paths.md](../../internals/paths.md)(英文)。
-
-### 支持的游戏
-
-Skyrim SE/AE 已在真实游玩中验证。Fallout 4 也已经端到端接好(自动换用 F4SE、archive invalidation、星号加载顺序、
-LOOT、`.fos` 存档);见 [guide/fallout4.md](docs/guide/fallout4.md)。已接好线、正在找测试者的有:Skyrim LE、
-Skyrim VR、Enderal SE、Fallout 4 VR、Fallout 3、Fallout NV、Starfield、Oblivion 和 Morrowind。Fallout 3、
-Fallout NV、Oblivion 和 Morrowind 按文件的日期排列插件:Eidos 每个配置档案保存一份顺序,并在挂载内显示这些日期,
-不改动磁盘上的文件。
-
-另外四款游戏也已接好线,同样在找测试者:Stellar Blade(`~mods` 里的 Unreal `.pak` 模组)、Stardew Valley(SMAPI
-模组,SMAPI 需单独安装)、7 Days to Die(游戏旁边的 `Mods/` 文件夹)和 Crimson Desert。Crimson Desert 只支持代码
-模组:`bin64` 里的 ASI 插件、ReShade 和加载器 DLL。它位于 PAZ 组里的数据模组不受支持。
-
-一个游戏就是一个 TOML 文件,你自己的可以放进 `~/.config/Colony/Eidos/games/` 而无需重新构建:
-[internals/adding-games.md](../../internals/adding-games.md)。
+一个游戏就是一个 TOML 文件,你自己的可以放进 `~/.config/Colony/Eidos/games/` 而无需重新
+构建([internals/adding-games.md](../../../docs/internals/adding-games.md),英文)。
 
 ## 安装
 
+你需要:
+
+- x86_64 Linux。发行版二进制文件需要 glibc 2.39 或更新版本。
+- FUSE 3:`PATH` 中的 `fusermount3`,以及你的用户能打开的 `/dev/fuse`。
+- 用于模组压缩包的 7-Zip 二进制文件(`7z`、`7zz` 或 `7za`)。
+- 一个已由商店启动过一次、因而已有 Wine 前缀的 Proton 游戏。Eidos 会检测
+  [支持的游戏](#支持的游戏)中每款游戏的 Steam 版本。它也检测 Skyrim SE 的 GOG 和 Epic
+  版本、Fallout 3 和 Fallout: New Vegas 的 Epic 版本,以及 Stardew Valley 的 GOG 版本,
+  这些通过 Heroic 或 Legendary 运行。
+- 非特权用户命名空间。当某个内核设置阻止它们时(`kernel.unprivileged_userns_clone=0`、
+  `user.max_user_namespaces=0`,或 AppArmor 的 `kernel.apparmor_restrict_unprivileged_userns=1`),
+  启动错误会点出这个设置,并给出修改它的 `sudo sysctl` 命令。
+
+然后:
+
+1. 从 Colony 安装 Eidos,或者从[最新发行版](https://github.com/Project-Colony/Eidos/releases/latest)
+   下载 `eidos-linux-bundle.tar.gz`,解包后运行 `./install.sh`
+   (见[直接下载二进制文件](#直接下载二进制文件))。
+2. 在 Steam 中右键点击游戏,打开属性,把启动选项设为 Eidos 的绝对路径加上 `%command%`,
+   如下表所示。
+3. 按下开始游戏。Eidos 会在该游戏的实例上打开。安装模组,用 LOOT 排序,然后按 *Run*
+   让游戏穿过合并视图启动。
+
+| 安装方式 | 启动选项或包装程序 | 指南 |
+|---|---|---|
+| Colony | `~/.local/share/Colony/apps/Eidos/eidos-linux %command%` | [通过 Colony](docs/guide/install.md#通过-colony) |
+| 发行版捆绑包 | `~/.local/bin/eidos-gui %command%`,用 `./install.sh --system` 安装后则是 `/usr/local/bin/eidos-gui %command%` | [发行版捆绑包](docs/guide/install.md#发行版捆绑包) |
+| Arch 软件包 | `/usr/bin/eidos-gui %command%` | [Arch](docs/guide/install.md#arch) |
+| 用 `just install` 从源码构建 | `~/.local/bin/eidos-gui %command%` | [从源码构建](docs/guide/install.md#从源码构建) |
+| Heroic,用于上面的 GOG 和 Epic 版本 | 在 Heroic 中该游戏的设置里添加一个包装程序,可执行文件填 `eidos-gui`(或 `eidos-linux`)的绝对路径,不带参数 | [启动游戏](docs/guide/usage.md#启动游戏) |
+| 单独使用 Legendary | 在 `~/.config/legendary/config.ini` 中该游戏的 `[<app>]` 段或 `[default]` 段下,写 `wrapper =` 加上 `eidos-gui`(或 `eidos-linux`)的绝对路径 | [启动游戏](docs/guide/usage.md#启动游戏) |
+
 ### 通过 Colony(推荐)
 
-在 [Colony](https://github.com/Project-Colony/Colony) 里搜索 **Eidos** 并安装。更新通过启动器送达。Colony 只安装
-一个文件 `eidos-linux`:它是窗口,而通过名为 `eidos` 的链接调用时,它也是 `eidos` 命令行。该文件既不带 NIF 模型
-预览辅助程序,也不带下面捆绑包里的 Microsoft 运行库。没有辅助程序时,预览会如实说明,其他一切照常工作;你安装
-某个工具的前置组件时,Eidos 会从 Microsoft 下载运行库。安装之后要做什么,以及如何让 Steam 指向它:
-[docs/guide/install.md](docs/guide/install.md#通过-colony)。
+在 [Colony](https://github.com/Project-Colony/Colony) 里搜索 Eidos 并安装。更新通过启动器
+送达。Colony 只安装一个文件 `eidos-linux`:它是窗口,而通过名为 `eidos` 的链接调用时,
+它也是 `eidos` 命令行。该文件既不带发行版捆绑包里的 NIF 模型预览辅助程序,也不带其中的
+Microsoft 运行时。没有辅助程序时,预览窗格会显示一条提示,其他一切照常工作;你安装某个
+工具的前置组件时,Eidos 会从 Microsoft 下载运行时。[install.md](docs/guide/install.md#通过-colony)
+解释了 `eidos` 链接和 Nexus 下载处理器。
+
+### Arch Linux
+
+Eidos 不在 AUR 上。在本仓库的克隆里,PKGBUILD 会把当前的 `main` 构建为 `eidos-git`
+软件包:
+
+```bash
+cd packaging && makepkg -si
+```
+
+它把 `eidos`、`eidos-gui`、`eidos-nif-preview`、`eidos-fuse` 和 `eidos-launch` 安装到
+`/usr/bin`,附带一个系统范围的 `nxm://` 处理器、一个桌面条目和图标,并依赖 `fuse3`、
+`7zip` 和 `xdg-utils`。它不附带 `runtimes/` 文件夹,所以工具需要 Microsoft 运行时时才会
+下载。要更新,再次运行 `makepkg -si`。
 
 ### 直接下载二进制文件
 
@@ -281,13 +343,13 @@ cd eidos-linux-bundle
 ```
 
 安装程序不需要 sudo,会把二进制文件放进 `~/.local/bin`,并把捆绑包的 `runtimes/` 复制到
-`~/.local/share/Colony/Eidos/runtimes`。`--system` 和 `--bindir DIR` 把二进制文件放到别处,`--from DIR` 从另一个
-文件夹取它们。`--cap` 请 sudo 授予 `CAP_SYS_ADMIN`,只有实验性的 FUSE passthrough 需要它,而 passthrough 仍保持
-关闭;`--no-cap` 是默认值。两种资产都需要 x86_64 Linux、glibc 2.39 或更新版本、FUSE(`fusermount3`),以及用于
-模组压缩包的 7-Zip。
+`~/.local/share/Colony/Eidos/runtimes`。它的选项(`--system`、`--bindir DIR`、
+`--from DIR`,以及用于实验性 FUSE passthrough 的 `--cap`)见
+[install.md](docs/guide/install.md#发行版捆绑包)。
 
-Eidos 不会自行更新。窗口在启动时每天一次向 GitHub 询问最新发行版,有更新的版本时,会在菜单栏的 Help 之后显示指向其
-发行说明的链接。Preferences 可以关闭这项检查,装在 `/usr` 下(`/usr/local` 之外)、由包管理器更新的副本则从不询问。
+Eidos 不会自行更新。要更新,运行新捆绑包的 `install.sh`(其他途径见
+[更新](docs/guide/install.md#更新))。有更新的发行版时,菜单栏的 Help 之后会出现指向其
+发行说明的链接;Eidos 何时检查,见[隐私](#隐私)下的发行版检查一行。
 
 ### 从源码构建
 
@@ -297,93 +359,80 @@ just build
 just install
 ```
 
-需要 Rust 1.100 或更新版本(即 CI 检查的 `rust-version`;CI 和发行版用 1.100.0 构建),外加 `just`、CMake 3.20 或更高
-版本,以及用于 NIF 预览辅助程序的 C++17 编译器。`just build` 使用 release 配置:一个代码生成单元和 fat LTO。用 3 个
-构建任务对 `eidos` 和 `eidos-gui` 做一次冷构建,这样用了 334 秒,用 thin LTO 则是 243 秒,而 fat LTO 让 `eidos`
-小 1.2 MB、`eidos-gui` 小 3.8 MB(测量数据在 `Cargo.toml` 里)。`just profile=dev build` 编译更快。Arch 软件包由
-`packaging/PKGBUILD` 构建。前置条件以及不用 `just` 的命令:[docs/guide/install.md](docs/guide/install.md)。
+需要 Rust 1.100 或更新版本,外加 `just`、CMake 3.20 或更高版本,以及用于 NIF 预览辅助程序
+的 C++17 编译器。`just build` 使用 release 配置,即一个代码生成单元和 fat LTO,
+`just profile=dev build` 编译更快。[install.md](docs/guide/install.md#从源码构建) 列出了
+构建时间、二进制文件大小,以及不用 `just` 的命令。
 
 ### Steam 启动选项
 
-Eidos 是作为游戏的启动命令运行的,这正是它能在游戏启动前完成挂载的原因。基础的这一行就是绝大多数配置所需要的
-全部,写上你安装位置的绝对路径(Steam 不读取你的 `PATH`):
+Eidos 是作为游戏的启动命令运行的,这正是它能在游戏启动前完成挂载的原因。大多数配置只需要
+这一行:
 
 ```
 ~/.local/bin/eidos-gui %command%
 ```
 
-若通过 Colony 安装,这个路径是 `~/.local/share/Colony/apps/Eidos/eidos-linux`。然后按下开始游戏:Eidos 会在该游戏的
-实例上打开,而 Run 会让游戏穿过合并视图启动。
+> [!IMPORTANT]
+> Steam 不读取你的 `PATH`。请写上你安装位置的绝对路径,即[安装](#安装)下的表格所列的
+> 路径。通过 Colony 安装时,它是 `~/.local/share/Colony/apps/Eidos/eidos-linux`。
 
-在你自己打开的窗口里,Run 会请 Steam 启动游戏(`steam -applaunch <appid>`),所以启动选项仍然适用,你在 Steam 打开的
-窗口里按 Run。一旦 Eidos 被设为游戏在 Heroic 里的包装程序,Heroic 会得到一个 `heroic://launch` 链接;Legendary 则
-运行 `legendary launch <app>`。商店的设置缺失时,Run 什么也不启动,并说明该设置什么:
-[guide/usage.md](docs/guide/usage.md#启动游戏)。打开 Start the game at once when a store opens Eidos(Preferences,
-默认关闭)后,Eidos 会运行 Diagnostics 检查,并在没有需要处理的事情时不显示窗口直接启动游戏。
+如果你不是按开始游戏,而是自己打开 Eidos,*Run* 会把游戏交给它的商店:运行
+`steam -applaunch <appid>`、打开一个 `heroic://launch` 链接,或运行
+`legendary launch <app>`。随后商店应用启动选项或包装程序,再次启动 Eidos,你在那个窗口里
+按 *Run*。商店的设置缺失时,*Run* 什么也不启动,并显示要添加哪项设置。打开
+*Start the game at once when a store opens Eidos*(Preferences,默认关闭)后,Eidos 会运行
+Diagnostics 检查,并在没有需要处理的事情时不显示窗口直接启动游戏。
 
-其他一切都是叠在它前面的环境变量,而且它们可以自由组合:
+环境变量放在这一行前面,可以组合使用。
 
-| 你想要... | 放在前面 |
+| 你想要 | 放在这一行前面 |
 |---|---|
-| 配合 Community Shaders 的 DLSS | `PROTON_ENABLE_NVAPI=1`。没有它,DLSS 永远初始化不了,而且不说任何话;完整清单见 [guide/graphics.md](docs/guide/graphics.md) |
+| 配合 Community Shaders 的 DLSS | `PROTON_ENABLE_NVAPI=1`。没有它,DLSS 不会启动,也不会出现任何错误;完整清单见 [guide/graphics.md](docs/guide/graphics.md) |
 | 屏幕上的 FPS 计数 | `DXVK_HUD=fps` |
 | 驱动级插帧,零模组(RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`,绝不要和 Community Shaders 自带的帧生成一起用 |
 | 用于缺陷报告的详细日志 | `EIDOS_LOG=debug`(会话日志落在 `~/.local/share/Colony/Eidos/logs/`) |
-| 来自挂载的单次会话 I/O 报告 | `EIDOS_FUSE_STATS=1` |
-| 不同的 FUSE 工作线程数 | `EIDOS_FUSE_THREADS=8`(默认 4;追查并发缺陷时,`1` 是第一个该试的值) |
 | 把这次启动钉在某个便携实例上 | `EIDOS_INSTANCE=/path/to/folder`。没有它,Eidos 会打开你上次用过的实例 |
-| 开着 Start the game at once 时,为某一次启动显示窗口 | `EIDOS_WINDOW=1` |
+| 开着 *Start the game at once* 时,为某一次启动显示窗口 | `EIDOS_WINDOW=1` |
 
-一套现代模组配置(Community Shaders、DLSS、帧生成)该保留的那一行,就是这条最终命令,不是示例:
+对于带 DLSS 和帧生成的 Community Shaders,这一行变成:
 
 ```
 PROTON_ENABLE_NVAPI=1 ~/.local/bin/eidos-gui %command%
 ```
 
-在验证配置是否可用期间,把 `DXVK_HUD=fps` 加在前面,能用了就去掉。
-
-同样的变量也可以放进配置档案的启动变量,而不是 Steam 那一行,这样它们按配置档案保存,并且也适用于工具运行:
-[guide/usage.md](docs/guide/usage.md#每个配置档的变量与包装程序)。
-
-更深层的诊断开关(`EIDOS_FUSE_TRACE`、缓存与索引的二分排查开关,以及 `EIDOS_FUSE_PASSTHROUGH` 为什么默认关闭)
-在 [guide/troubleshooting.md](docs/guide/troubleshooting.md)。
+同样的变量也可以放进配置档案的启动变量,这样它们按配置档案保存,并且也适用于工具运行
+([usage.md](docs/guide/usage.md#每个配置档的变量与包装程序))。挂载的调试开关
+(`EIDOS_FUSE_STATS`、`EIDOS_FUSE_THREADS`、`EIDOS_FUSE_TRACE`,以及缓存与索引的二分排查
+开关)见 [troubleshooting.md](docs/guide/troubleshooting.md#诊断-vfs),
+[为什么 passthrough 默认关闭](docs/guide/troubleshooting.md#为什么-passthrough-默认关闭)
+介绍 `EIDOS_FUSE_PASSTHROUGH`。
 
 ## 文档
 
-一切都在 [docs/](docs/) 里,索引按读者划分,见 [docs/README.md](docs/README.md):用户指南(安装、命令行与图形界面、
-xEdit 和 DynDOLOD 等工具、图形、故障排查)、Eidos 内部如何工作,以及它为何存在。安全策略以及如何上报漏洞:
-[SECURITY.md](../../../SECURITY.md)。
+一切都在 [docs/](docs/) 里,[docs/README.md](docs/README.md) 按读者编了索引。大多数人需要
+的页面:
 
-## 语言
+| 文档 | 内容 |
+|---|---|
+| [guide/install.md](docs/guide/install.md) | 把 Eidos 装到你的机器上,并让 Steam 指向它 |
+| [guide/usage.md](docs/guide/usage.md) | 命令行和图形界面,从头到尾 |
+| [guide/tools.md](docs/guide/tools.md) | xEdit、BodySlide、DynDOLOD:如何添加,以及由工具名称决定的运行时 |
+| [guide/fallout4.md](docs/guide/fallout4.md) | Fallout 4:为什么它不需要启动上的变通办法、各版本分支、NVIDIA 武器碎片崩溃 |
+| [guide/graphics.md](docs/guide/graphics.md) | Community Shaders、DLSS 和帧生成:启动选项,以及会让它们不报错就停止工作的设置 |
+| [guide/troubleshooting.md](docs/guide/troubleshooting.md) | 看起来不对劲时:开关、计数器、已知问题 |
 
-玩家需要的页面都翻译了。英文是准绳:当译文与它不一致时,以英文文件为准。
+[SECURITY.md](../../../SECURITY.md)(英文)有安全策略以及如何上报漏洞。
 
-- **Français** - [README](../fr/README.md) · [index](../fr/docs/README.md) · [install](../fr/docs/guide/install.md) · [usage](../fr/docs/guide/usage.md) · [tools](../fr/docs/guide/tools.md) · [fallout4](../fr/docs/guide/fallout4.md) · [graphics](../fr/docs/guide/graphics.md) · [troubleshooting](../fr/docs/guide/troubleshooting.md) · [extensions](../fr/docs/guide/extensions.md)
-- **Русский** - [README](../ru/README.md) · [index](../ru/docs/README.md) · [install](../ru/docs/guide/install.md) · [usage](../ru/docs/guide/usage.md) · [tools](../ru/docs/guide/tools.md) · [fallout4](../ru/docs/guide/fallout4.md) · [graphics](../ru/docs/guide/graphics.md) · [troubleshooting](../ru/docs/guide/troubleshooting.md) · [extensions](../ru/docs/guide/extensions.md)
-- **Deutsch** - [README](../de/README.md) · [index](../de/docs/README.md) · [install](../de/docs/guide/install.md) · [usage](../de/docs/guide/usage.md) · [tools](../de/docs/guide/tools.md) · [fallout4](../de/docs/guide/fallout4.md) · [graphics](../de/docs/guide/graphics.md) · [troubleshooting](../de/docs/guide/troubleshooting.md) · [extensions](../de/docs/guide/extensions.md)
-- **Español** - [README](../es/README.md) · [index](../es/docs/README.md) · [install](../es/docs/guide/install.md) · [usage](../es/docs/guide/usage.md) · [tools](../es/docs/guide/tools.md) · [fallout4](../es/docs/guide/fallout4.md) · [graphics](../es/docs/guide/graphics.md) · [troubleshooting](../es/docs/guide/troubleshooting.md) · [extensions](../es/docs/guide/extensions.md)
-- **Português (BR)** - [README](../pt-BR/README.md) · [index](../pt-BR/docs/README.md) · [install](../pt-BR/docs/guide/install.md) · [usage](../pt-BR/docs/guide/usage.md) · [tools](../pt-BR/docs/guide/tools.md) · [fallout4](../pt-BR/docs/guide/fallout4.md) · [graphics](../pt-BR/docs/guide/graphics.md) · [troubleshooting](../pt-BR/docs/guide/troubleshooting.md) · [extensions](../pt-BR/docs/guide/extensions.md)
-- **简体中文** - [README](README.md) · [index](docs/README.md) · [install](docs/guide/install.md) · [usage](docs/guide/usage.md) · [tools](docs/guide/tools.md) · [fallout4](docs/guide/fallout4.md) · [graphics](docs/guide/graphics.md) · [troubleshooting](docs/guide/troubleshooting.md) · [extensions](docs/guide/extensions.md)
-- **Polski** - [README](../pl/README.md) · [index](../pl/docs/README.md) · [install](../pl/docs/guide/install.md) · [usage](../pl/docs/guide/usage.md) · [tools](../pl/docs/guide/tools.md) · [fallout4](../pl/docs/guide/fallout4.md) · [graphics](../pl/docs/guide/graphics.md) · [troubleshooting](../pl/docs/guide/troubleshooting.md) · [extensions](../pl/docs/guide/extensions.md)
-- **Italiano** - [README](../it/README.md) · [index](../it/docs/README.md) · [install](../it/docs/guide/install.md) · [usage](../it/docs/guide/usage.md) · [tools](../it/docs/guide/tools.md) · [fallout4](../it/docs/guide/fallout4.md) · [graphics](../it/docs/guide/graphics.md) · [troubleshooting](../it/docs/guide/troubleshooting.md) · [extensions](../it/docs/guide/extensions.md)
-- **Українська** - [README](../uk/README.md) · [index](../uk/docs/README.md) · [install](../uk/docs/guide/install.md) · [usage](../uk/docs/guide/usage.md) · [tools](../uk/docs/guide/tools.md) · [fallout4](../uk/docs/guide/fallout4.md) · [graphics](../uk/docs/guide/graphics.md) · [troubleshooting](../uk/docs/guide/troubleshooting.md) · [extensions](../uk/docs/guide/extensions.md)
-- **日本語** - [README](../ja/README.md) · [index](../ja/docs/README.md) · [install](../ja/docs/guide/install.md) · [usage](../ja/docs/guide/usage.md) · [tools](../ja/docs/guide/tools.md) · [fallout4](../ja/docs/guide/fallout4.md) · [graphics](../ja/docs/guide/graphics.md) · [troubleshooting](../ja/docs/guide/troubleshooting.md) · [extensions](../ja/docs/guide/extensions.md)
-- **繁體中文** - [README](../zh-TW/README.md) · [index](../zh-TW/docs/README.md) · [install](../zh-TW/docs/guide/install.md) · [usage](../zh-TW/docs/guide/usage.md) · [tools](../zh-TW/docs/guide/tools.md) · [fallout4](../zh-TW/docs/guide/fallout4.md) · [graphics](../zh-TW/docs/guide/graphics.md) · [troubleshooting](../zh-TW/docs/guide/troubleshooting.md) · [extensions](../zh-TW/docs/guide/extensions.md)
-- **Čeština** - [README](../cs/README.md) · [index](../cs/docs/README.md) · [install](../cs/docs/guide/install.md) · [usage](../cs/docs/guide/usage.md) · [tools](../cs/docs/guide/tools.md) · [fallout4](../cs/docs/guide/fallout4.md) · [graphics](../cs/docs/guide/graphics.md) · [troubleshooting](../cs/docs/guide/troubleshooting.md) · [extensions](../cs/docs/guide/extensions.md)
-- **한국어** - [README](../ko/README.md) · [index](../ko/docs/README.md) · [install](../ko/docs/guide/install.md) · [usage](../ko/docs/guide/usage.md) · [tools](../ko/docs/guide/tools.md) · [fallout4](../ko/docs/guide/fallout4.md) · [graphics](../ko/docs/guide/graphics.md) · [troubleshooting](../ko/docs/guide/troubleshooting.md) · [extensions](../ko/docs/guide/extensions.md)
-- **Türkçe** - [README](../tr/README.md) · [index](../tr/docs/README.md) · [install](../tr/docs/guide/install.md) · [usage](../tr/docs/guide/usage.md) · [tools](../tr/docs/guide/tools.md) · [fallout4](../tr/docs/guide/fallout4.md) · [graphics](../tr/docs/guide/graphics.md) · [troubleshooting](../tr/docs/guide/troubleshooting.md) · [extensions](../tr/docs/guide/extensions.md)
-- **Nederlands** - [README](../nl/README.md) · [index](../nl/docs/README.md) · [install](../nl/docs/guide/install.md) · [usage](../nl/docs/guide/usage.md) · [tools](../nl/docs/guide/tools.md) · [fallout4](../nl/docs/guide/fallout4.md) · [graphics](../nl/docs/guide/graphics.md) · [troubleshooting](../nl/docs/guide/troubleshooting.md) · [extensions](../nl/docs/guide/extensions.md)
+## 翻译
 
-其余的一切是英文。`docs/internals/` 和 `docs/project/` 是给那些同时也在读 Rust 的人看的,`CHANGELOG.md` 是生成的,
-`SECURITY.md` 也不翻译。翻译前两者会为并不需要它们的读者,增加超过 28,000 个词要保持同步。
+玩家需要的页面已翻译成 15 种语言。英文是准绳:当译文与它不一致时,以英文文件为准。
 
-每份译文都带着它所依据的英文文件的哈希,当这个哈希不再与英文一致时,CI 就会失败,见
-[`scripts/i18n-check.sh`](../../../scripts/i18n-check.sh)。随后译文被更新,并用 `scripts/i18n-check.sh --fix` 重新
-盖章。过期的译文会被更新,而不是被删除。
+[Français](../fr/README.md) | [Русский](../ru/README.md) | [Deutsch](../de/README.md) | [Español](../es/README.md) | [Português (BR)](../pt-BR/README.md) | [简体中文](README.md) | [Polski](../pl/README.md) | [Italiano](../it/README.md) | [Українська](../uk/README.md) | [日本語](../ja/README.md) | [繁體中文](../zh-TW/README.md) | [Čeština](../cs/README.md) | [한국어](../ko/README.md) | [Türkçe](../tr/README.md) | [Nederlands](../nl/README.md)
 
-一种语言就是一个目录。`docs/i18n/<lang>/` 镜像了仓库根目录的结构,所以 `docs/i18n/de/docs/guide/install.md` 就是
-德文版的 `docs/guide/install.md`。正因如此,两个译文页面之间的链接与它们英文原文之间的链接是同一串字符,而撤下一门
-语言只需要一条 `rm -r`。
+其余的一切是英文:`docs/internals/`、`docs/project/`、`CHANGELOG.md` 和 `SECURITY.md`。
+每份译文都带着它所依据的英文文件的哈希,过期的译文在更新并重新盖章之前,CI 会一直失败
+([internals/contributing.md](../../../docs/internals/contributing.md#build-and-test),英文)。
 
 ## 代码签名策略
 
@@ -416,7 +465,7 @@ sha256sum "$a"    # the digest must equal the sha256 line
 ```
 
 发行版如何构建、签名和发布:
-[design/releases.md](https://github.com/Project-Colony/Project-Colony-Resources/blob/main/design/releases.md#5-signing)。
+[design/releases.md](https://github.com/Project-Colony/Project-Colony-Resources/blob/main/design/releases.md#5-signing)(英文)。
 
 ## 隐私
 
@@ -425,12 +474,12 @@ Eidos 不发送遥测、不做分析,也不发送崩溃报告。除了下表列�
 
 | 数据 | 存储或发送 | 在哪里,以及为什么 |
 |---|---|---|
-| 偏好设置、实例列表、游戏与附加定义 | 存储 | `~/.config/Colony/Eidos/` |
+| 偏好设置、实例列表、游戏定义和扩展清单 | 存储 | `~/.config/Colony/Eidos/` |
 | 实例、工具运行时、会话日志 | 存储 | `~/.local/share/Colony/Eidos/`,或你为便携实例选择的文件夹 |
 | LOOT 主列表 | 存储 | `~/.cache/Colony/Eidos/loot/` |
 | 发行版检查 | 发送 | 启动时,每天最多一次,向 `api.github.com/repos/Project-Colony/Eidos/releases/latest` 发一个请求。Eidos 只读取发行版标签,什么也不下载。它默认开启,可在 Preferences 里关闭,在 Offline mode 下以及对装在 `/usr` 下(`/usr/local` 之外)、由包管理器更新的副本会被跳过。[GitHub 隐私声明](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) |
 | Nexus 登录 | 发送 | 登录会在你的浏览器里打开 `users.nexusmods.com`,它把结果交回给 Eidos 仅为这次登录而在 `127.0.0.1` 上开启的监听端。随后 Eidos 在 `users.nexusmods.com/oauth/token` 把它换成令牌,并获取 Nexus 用来签署这些令牌的公钥。[Nexus Mods 隐私政策](https://help.nexusmods.com/article/20-privacy-policy) |
-| Nexus 凭据 | 存储 | 访问令牌和刷新令牌,保存在 `~/.config/Colony/Eidos/nexus.ini` 中,权限为 0600。更早的 Eidos 写在那里的 `api_key=` 行会被保留,但永远不会被读取;你愿意的话可以删掉它。 |
+| Nexus 凭据 | 存储 | 访问令牌和刷新令牌,保存在 `~/.config/Colony/Eidos/nexus.ini` 中,权限为 0600。更早的 Eidos 写在那里的 `api_key=` 行会被保留,但永远不会被读取。你可以删掉它。 |
 | Nexus 请求 | 发送 | `api.nexusmods.com`,在你使用某个 Nexus 功能时:你的账号名和高级会员状态、模组与文件详情、更新检查、合集和下载链接。你的点赞和追踪的模组在每次更新检查时读取,在你按 Endorse 或 Track 时写入。模组的前置要求、描述和更新日志,以及集合搜索,发往 `api.nexusmods.com/v2/graphql`。每个请求都带着你的访问令牌,并写明 Eidos 及其版本。 |
 | Nexus 下载 | 发送 | 你请求的文件,来自下载链接指明的 Nexus CDN 主机,保存在实例的下载文件夹里,每个文件旁边都有一个 MO2 格式的 `.meta`。 |
 | `nxm://` 链接 | 存储 | `eidos nxm --register`(`install.sh` 会替你运行)写入 `~/.local/share/applications/eidos-nxm.desktop`,并通过 `xdg-mime` 让它成为 `nxm://` 处理器,这样网站上的 Mod Manager Download 按钮就会把链接交给 Eidos。Arch 软件包会在系统范围内安装同样的条目。 |
@@ -442,7 +491,7 @@ Eidos 不发送遥测、不做分析,也不发送崩溃报告。除了下表列�
 | 快捷方式 | 存储 | `install.sh` 把 `eidos.desktop` 及其图标写到 `~/.local/share` 下;你创建的工具或配置档案快捷方式放在 `~/.local/share/applications`。 |
 | 桌面通知 | 都不 | 默认关闭。打开时,它们通过 D-Bus(`org.freedesktop.Notifications`)发给你桌面的通知服务,并点出结束的那项任务。 |
 | 你打开的链接 | 都不 | 模组页面和其他链接通过 `xdg-open` 在你自己的浏览器里打开。 |
-| 附加组件 | 都不 | 你安装的扩展作为它们自己的程序在你的机器上运行;它们做什么由它们自己负责。 |
+| 扩展 | 都不 | 你安装的[扩展](docs/guide/extensions.md)作为它们自己的程序在你的机器上运行。本表不涵盖它们做的事。 |
 
 ## 许可
 
@@ -458,11 +507,21 @@ GPL-3.0:
 二进制文件中的其他 Rust crate 保留各自的许可证(MIT、Apache-2.0、BSD 等)。发行版捆绑包在 `licenses/crates/` 中附带它们的
 声明,并附有每个 crate 及其许可证的索引。
 
-二进制文件还内嵌了八个正版 Microsoft DirectX 可再发行 DLL(`d3dcompiler_47`、`d3dcompiler_43`、`d3dx9_43` 和
-`d3dx11_43`,32 位和 64 位各一份),以 gzip 压缩存放(7.9 MB,而不是 17.9 MB),当某个模组或工具需要它们时,Eidos 会
-把它们解包并部署进游戏的前缀。它们仍受 Microsoft 可再发行条款约束;见其
+二进制文件还内嵌了八个 Microsoft 自己发布的 DirectX 可再发行 DLL(`d3dcompiler_47`、`d3dcompiler_43`、`d3dx9_43` 和
+`d3dx11_43`,32 位和 64 位各一份),以 gzip 压缩存放(7.9 MB,而不是 17.9 MB)。当某个模组或工具需要它们时,Eidos 会
+把它们解包到游戏的前缀里。它们仍受 Microsoft 可再发行条款约束;见其
 [来源说明](../../../crates/eidos-gamefeatures/assets/PROVENANCE.md)。
 
 发行版捆绑包还在 `runtimes/` 下带有 Microsoft 的 Visual C++ 2015-2022 安装程序、.NET 8 Desktop Runtime 安装程序和
 .NET 10 运行时 zip,保持 Microsoft 发布时的样子。它们的条款在 `licenses/microsoft-runtimes/`
 (`vc_redist.txt`、`dotnet.txt`)里。
+
+### 致谢
+
+- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) 和
+  [usvfs](https://github.com/ModOrganizer2/usvfs):Eidos 遵循它们的行为,它的 MO2 兼容性也
+  对照它们的源码做过检查
+- [LOOT](https://loot.github.io/):排序引擎,经由 libloot
+- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager)、
+  [Limo](https://github.com/limo-app/limo) 以及其他 Linux 管理器:
+  [project/landscape.md](../../../docs/project/landscape.md)(英文)把 Eidos 与它们逐一比较

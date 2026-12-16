@@ -1,353 +1,389 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/eidos-logo-512.png">
-  <img src="assets/brand/png/eidos-logo-light-1024.png" alt="Eidos" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/png/eidos-logo-1024.png">
+  <img src="assets/brand/png/eidos-logo-light-1024.png" alt="Eidos logo: an E with broken bars beside a hollow lozenge" width="280">
 </picture>
 
-**A native Linux mod manager that never touches your game folder.**
+# Eidos
+
+A native Linux mod manager that works like Mod Organizer 2
+and never writes to your game folder.
+
+[![Latest release](https://img.shields.io/github/v/release/Project-Colony/Eidos?label=release&color=801f2c)](https://github.com/Project-Colony/Eidos/releases/latest)
+[![CI](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Project-Colony/Eidos/actions/workflows/ci.yml)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-801f2c)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/platform-linux-801f2c)](#installation)
+[![Colony app: system](https://img.shields.io/badge/Colony-system-801f2c)](https://github.com/Project-Colony/Colony)
+
+[Install](#installation) | [Steam launch options](#steam-launch-options) | [Supported games](#supported-games) | [Documentation](docs/README.md) | [Translations](#translations) | [Privacy](#privacy) | [Releases](https://github.com/Project-Colony/Eidos/releases)
 
 </div>
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
-[![Colony app](https://img.shields.io/badge/Colony-system-purple)](https://github.com/Project-Colony/Colony)
-[![Platforms](https://img.shields.io/badge/platforms-linux-lightgrey)](#installation)
-
-Eidos gives Bethesda games on Linux what Mod Organizer 2 gives them on Windows:
-a merged view of your mods, built for each launch. It uses Linux mount
-namespaces and FUSE instead of Windows API hooking, and the manager runs without
-Wine. Nothing is copied into the game folder, so there is nothing to clean up
-afterwards. Eidos also has definitions for Stellar Blade, Stardew Valley, 7 Days
+On Linux, Mod Organizer 2 runs under Wine. Limo writes links into the game
+folder, and Fluorine-Manager mounts a view of your mods that every program on
+the system can see. Eidos is a native program that builds a merged view of your
+mods for each launch: a FUSE mount inside a mount namespace that only the
+game's processes see. Nothing is copied into the game folder, so a crash leaves
+nothing to clean up. Eidos has game definitions for Skyrim, Fallout, Oblivion,
+Morrowind, Starfield and Enderal, and for Stellar Blade, Stardew Valley, 7 Days
 to Die and Crimson Desert.
 
-Steam copies run Eidos from the game's launch option. GOG and Epic copies in
-Heroic or Legendary run it as a wrapper. The game always starts through the
-store that owns the copy; Eidos never starts it with Proton itself.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/main-window.png">
+  <img src="assets/screenshots/main-window-light.png" alt="The Eidos main window on a Skyrim Special Edition instance. Left: the mod list in priority order, grouped under coloured separators named Essentials, User Interface and Gameplay, with the Overwrite row at the bottom. Right: the Plugins tab with the load order, each plugin's mod index and a Sort with LOOT button." width="100%">
+</picture>
 
-```
-Steam ──> eidos-gui %command% ──> [ private namespace ]
-                                  │  mods ⊕ game  ──> what the game sees
-                                  └─ dies with the game; the install stays pristine
-```
-
-> **Status:** Skyrim SE is played through Eidos daily, with SKSE,
-> script-extender preloaders, Creation Club, LOOT-sorted load orders and
-> per-profile saves. One game family is proven in real play so far. Ten more
-> Bethesda games and four others are wired and waiting for testers.
+> [!NOTE]
+> The author plays Skyrim SE through Eidos daily, with SKSE, script-extender
+> preloaders, Creation Club, LOOT-sorted load orders and per-profile saves. It
+> is the only game family proven in real play so far. Ten more Bethesda games
+> and four others are wired and need testers (see
+> [Supported games](#supported-games)). Results from those games go in the
+> [issue tracker](https://github.com/Project-Colony/Eidos/issues).
 
 ## Why Eidos
 
-The merged view is mounted in a private mount namespace that only the game's
-process tree can see. Other programs, a second game included, never see it and
-need no permission for it. When the game exits or is killed, or the machine
-loses power, the namespace goes away with its processes and the install is as it
-was.
-
-Each profile owns its mod list, plugin order, INIs and saves. At launch the
-plugin files and the save folder are bind-mounted over the game's own paths, so
-what the game writes there lands in the profile. Switching profiles switches all
-of it.
-
-Eidos needs no setuid helper, no system daemon, no `sudo setcap` and no
-`/etc/fuse.conf` edit. The FUSE daemon runs as your user for one launch and
-exits with the game. You install one program and set one Steam launch option.
-
-Before each run Eidos keeps a snapshot of the plugin list. If a crash damages
-the list, Diagnostics compares it with that snapshot, and Restore the
-pre-session order puts the old order back. A capture that would wipe your load
-order is refused, with the reason.
-
-Test run starts the game with the profile's mods, without mods, or with only the
-selected mods that are switched on, plus their masters. The saves, INI changes,
-plugin state, Overwrite output and other My Games files of that run, logs
-included, go to `<instance>/test-run/`. When the game exits, Eidos lists those
-five groups and you keep or throw away each one. Other writes, such as the Wine
-registry, go where they always go. Find the mod behind a problem, in
-Diagnostics, runs test runs with half of the suspect mods at a time plus the
-masters they need. After each run you answer whether the problem happened, and
-Eidos narrows the suspects until it names the mod, or the mods that need each
-other's masters; 200 suspects take about 8 runs. Switched-on mods selected in
-the list before you start stay on in every step. Details in
-[Test runs](docs/guide/usage.md#test-runs) and
-[Finding the mod behind a problem](docs/guide/usage.md#finding-the-mod-behind-a-problem).
+- The merged view lives in a private mount namespace that only the game's
+  process tree can see. Other programs, a second game included, see the real
+  game folder. When the game exits or is killed, or the machine loses power,
+  the namespace goes away with its processes.
+- Each profile has its own `modlist.txt`, `plugins.txt`, `loadorder.txt`, INIs
+  and saves, over one `mods/` folder that all profiles share. At launch the
+  profile's plugin files and save folder are bind-mounted over the game's own
+  paths, so switching profiles switches the load order and the saves together.
+- Eidos installs no setuid helper or system daemon, and needs neither
+  `sudo setcap` nor an `/etc/fuse.conf` edit. The FUSE daemon runs as your
+  user for one launch and exits with the game.
+- Before each run Eidos saves a snapshot of the load order. If a crash damages
+  `plugins.txt`, the Diagnostics tab compares it with the snapshot, and
+  *Restore the pre-session order* puts the old order back. If the game leaves
+  a `plugins.txt` with every plugin switched off, Eidos keeps the profile's
+  load order and shows why.
+- *Test run* starts the game with the profile's mods, with no mods, or with
+  only the selected enabled mods and their masters. That run's saves, INI
+  changes, plugin state, Overwrite output and logs go to
+  `<instance>/test-run/`, and you keep or discard each group when the game
+  exits. Writes outside those, such as to the Wine registry, are not
+  redirected ([Test runs](docs/guide/usage.md#test-runs)).
+- Eidos indexes the read-only layers once at mount, so finding a file is one
+  hash lookup instead of a check in each mod folder. On a real Skyrim SE
+  instance played normally, that took save loading from about 20 seconds to 6
+  or 7, and one session's directory scans from 5.6 million to 335 thousand
+  ([internals/performance.md](docs/internals/performance.md)).
 
 ### How it compares
 
 | | Eidos | MO2 via Wine | Fluorine-Manager | Limo / link deployers |
 |---|---|---|---|---|
 | Manager runs natively | yes | no, a Windows app in Wine | yes (Qt port) | yes |
-| Game dir untouched | yes, always | yes | yes | no, links are written into it |
-| Mount visible to | the game only | the game only | the whole system | n/a |
+| Game folder untouched | yes, always | yes | yes | no, links are written into it |
+| Merged view visible to | the game only | the game only | the whole system | n/a |
 | Crash cleanup needed | none | none | stale-mount recovery | manual un-deploy |
 | Root mods (ENB, preloaders) | yes, natively | plugin required | plugin required | partial |
 | Privileges required | none | none | `/etc/fuse.conf` edit | none |
 
-### How fast it is
+[project/landscape.md](docs/project/landscape.md) has a longer table with every
+Linux approach.
 
-| | before | now |
-|---|---|---|
-| loading a save | ~20 seconds | 6-7 seconds |
-| directory scans in one session | 5.6 million | 335 thousand |
+## Works like Mod Organizer 2
 
-Cell changes are immediate. Finding one file used to ask each of fifty mods in
-turn, and listing one folder did that fifty times over. The read-only layers are
-now indexed once at mount, so finding a file is one hash lookup, and a folder's
-merged listing is also computed once at mount. The figures come from a real
-instance played normally, not from a benchmark:
-[internals/performance.md](docs/internals/performance.md).
+The main window has MO2's two-pane layout. The mod list on the left is in
+priority order: a mod lower in the list wins its file conflicts against the
+mods above it. The Overwrite row at the bottom wins against all of them. It
+holds the files that the game and your tools write through the merged view.
+The right pane has the Plugins tab with the load order, and the Data,
+Conflicts, Overwrite, Archives, Saves, Downloads and Diagnostics tabs.
+Profiles, separators, categories and the first-launch wizard work as in MO2.
 
-### Prior art and thanks
+Eidos reads and writes MO2's own files, so an MO2 setup carries over:
 
-- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) and
-  [usvfs](https://github.com/ModOrganizer2/usvfs): the semantics Eidos
-  reproduces, and the codebase its parity was studied against
-- [LOOT](https://loot.github.io/): the sorting engine, via libloot
-- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager),
-  [Limo](https://github.com/limo-app/limo) and the other Linux managers, which
-  show there is a community that wants this solved
+- A Wabbajack list installed with CLF3 or Jackify, or another MO2 instance,
+  opens as a portable Eidos instance. Eidos reads its `mods/` folder, each
+  `profiles/<name>/modlist.txt` and the plugin lists, and keeps its
+  `ModOrganizer.ini`.
+- Eidos edits a mod's `meta.ini` in place and keeps every key it does not
+  change byte for byte, so the version, Nexus id, category and endorsement
+  from MO2 come back unchanged.
+- A hidden file gets MO2's `.mohidden` suffix, the category catalog is MO2's
+  `categories.dat` and `nexuscatmap.dat`, and each Nexus download gets an
+  MO2-format `.meta` file beside it.
+- *Import from MO2*, in the profile menu, takes over an MO2 profile's mod order
+  and load order (`eidos import <game> <mo2-profile>` in a terminal).
+  *Import from ModOrganizer.ini*, in the Executables dialog, adds the tools of
+  a Wabbajack list or MO2 instance (`eidos tool <game> import-mo2 --write`).
+  `eidos export` writes MO2's CSV format.
+
+## A launch, step by step
+
+```mermaid
+flowchart TB
+    accTitle: How a launch through Eidos works
+    accDescr: The store starts eidos-gui, which runs eidos play. eidos play makes a private mount namespace that holds a FUSE union of the Overwrite, the mods and the game's own Data folder at the game's Data path. The game reads the merged view and its writes land in the Overwrite. Other programs see only the real game folder, which is never written.
+
+    STORE["Steam, Heroic or Legendary<br/>eidos-gui %command% or wrapper"]
+    GUI["eidos-gui<br/>the window, mounts nothing"]
+    CLI["eidos play<br/>mounts, runs the game, unmounts"]
+
+    subgraph NS["Private mount namespace, one per launch"]
+        subgraph STACK["Data union, highest layer first"]
+            OW["Overwrite<br/>the writable layer"]
+            MODS["Enabled mods<br/>by priority, the top one wins"]
+            BASE["game Data<br/>lowest layer"]
+        end
+        VIEW["Merged view<br/>FUSE, at the game's own Data path"]
+        GAME["Proton and the game"]
+    end
+
+    DISK[("Game folder on disk<br/>never written")]
+    OTHER["Other programs<br/>file manager, backups, a second game"]
+
+    STORE --> GUI
+    GUI -->|Run| CLI
+    CLI -->|creates| NS
+    OW ~~~ MODS ~~~ BASE
+    STACK --> VIEW
+    VIEW -->|served to| GAME
+    GAME -.->|new and changed files| OW
+    DISK -.->|bind mount| BASE
+    OTHER -->|see only| DISK
+
+    classDef outside fill:#f2e9d0,stroke:#6e5a3e,color:#2b1d0e
+    classDef eidos fill:#801f2c,stroke:#b87333,color:#f2e9d0
+    classDef layer fill:#e6d9b6,stroke:#801f2c,color:#2b1d0e
+    classDef write fill:#f0e0c8,stroke:#b87333,stroke-width:2px,color:#2b1d0e
+    classDef disk fill:#e6d9b6,stroke:#2b1d0e,stroke-width:2px,color:#2b1d0e
+    class STORE,OTHER,GAME outside
+    class GUI,CLI,VIEW eidos
+    class MODS,BASE layer
+    class OW write
+    class DISK disk
+    style NS fill:transparent,stroke:#9c6b3c,stroke-width:2px,stroke-dasharray: 6 4
+    style STACK fill:transparent,stroke:#9c6b3c
+```
+
+Burgundy boxes are parts of Eidos. The Overwrite, with the copper border, is
+the only writable layer.
+
+1. The store starts `eidos-gui` with the game's command: Steam through the
+   game's launch option, Heroic or Legendary through Eidos set as the game's
+   wrapper. Nothing is mounted yet.
+2. *Run* starts `eidos play`, which creates a private mount namespace.
+3. Inside it, `eidos play` bind-mounts the game's real Data folder into the
+   instance as the lowest layer and mounts the merged view at the game's own
+   Data path: the enabled mods above the Data folder in priority order, and the
+   Overwrite on top as the only writable layer.
+4. The profile's saves and plugin files are bind-mounted over the game's paths.
+   A second union covers the game root when root mods need it.
+5. Proton and the game start inside the namespace, from the command the store
+   passed. Eidos never starts the game with Proton itself. When the game exits,
+   the namespace and its mounts go with it.
+
+[internals/architecture.md](docs/internals/architecture.md) explains the design
+and why it uses FUSE.
 
 ## What it does
 
-### Mods
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/conflicts-pane.png" width="100%" alt="Conflicts tab: the seven conflicting mods with how many of their contested files each one wins, then the eight contested texture files of the selected mod, Skyrim 202X, each marked wins it or loses to Cathedral Landscapes or Majestic Mountains, and one archive member conflict with its winner"><br><sub>Conflicts: each contested file and the mod that wins it</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/executables-dialog.png" width="100%" alt="The Executables dialog with DynDOLOD selected: its path, its prerequisites with three DLLs bundled with Eidos and .NET 10 not found, Capture output into left on the Overwrite, and the Pin to top, Hide from picker and Desktop shortcut buttons"><br><sub>Executables: a tool's prerequisites and where its output goes</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="assets/screenshots/data-pane.png" width="100%" alt="Data tab: the merged Data folder as a tree, with the mod or the Overwrite that provides each folder and file, and Reveal, View and Hide buttons on each row"><br><sub>Data: the merged view as a tree, and the mod each file comes from</sub></td>
+    <td width="50%" valign="top"><img src="assets/screenshots/diagnostics-pane.png" width="100%" alt="Diagnostics tab with no problems found: cards for the game files with a Freeze this version button, the window size, FUSE passthrough, nine plugins whose record limits could not be checked, masters, generated files left in the Overwrite, the Proton version with a Rebuild prefix button, an archive no plugin loads, and the eight script-extender plugins that loaded"><br><sub>Diagnostics: what is checked before and after a run</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" valign="top"><img src="assets/screenshots/fomod-installer-top.jpg" width="100%" alt="A FOMOD installer at step 1 of 2: a choice of 1K, 2K or 4K textures, two optional extras, a preview image of the selected option and its description"><br><sub>A FOMOD installer, with the option's image and description</sub></td>
+  </tr>
+</table>
 
-Eidos installs simple archives, FOMOD wizards, Wrye Bash BAIN packages, OMOD
-containers with supported OBMM scripts, and anything else through a manual
-picker. Root mods (script extender preloaders, ENB, Engine Fixes) work natively,
-with no Root Builder plugin and nothing copied into your install. You can hide
-single files, group mods with separators, move a selection to a target, keep
-notes and categories per mod, and import an MO2 profile.
+### Mods and plugins
 
-The list works like MO2's: eight optional columns and a sort on any of them,
-grouping by category or by source, double-click gestures, type-to-jump, per-mod
-backups that do nothing until you restore them, and flags for a mod whose layout
-this game will not load or that was downloaded for another game. Filters pick
-mods by Nexus state (endorsed, tracked, update available), notes, hidden files
-and content type (plugins, archives, textures, meshes, scripts, sound and more).
-The file tree creates folders, renames, deletes and opens files, and previews
-images and text without launching anything.
+- Eidos installs simple archives, FOMOD wizards, Wrye Bash BAIN packages, OMOD
+  containers with supported OBMM scripts, and anything else through a manual
+  picker. Reinstalling or updating a FOMOD mod opens the wizard on the answers
+  of its last install.
+- Root mods (script extender preloaders, ENB, Engine Fixes) work without a
+  Root Builder plugin.
+- The load order has LOOT sorting built in, mod indexes as the game computes
+  them, missing-master warnings, and your DLC and Creation Club content as
+  unmanaged rows. Plugins that LOOT flags as dirty are cleaned by xEdit's
+  QuickAutoClean into a `Cleaned plugins` mod, never in place.
+- Ctrl+Z and Ctrl+Shift+Z undo and redo changes to the mod list and the load
+  order. For Skyrim and Fallout 4 saves, disabling or removing a mod that one
+  of the profile's three newest saves uses asks first and names the plugins.
 
-Ctrl+Z and Ctrl+Shift+Z undo and redo changes to the mod list and the load
-order. Disabling or removing a mod that one of the profile's three newest saves
-uses asks first and names the plugins (Skyrim and Fallout 4 saves). Reinstalling
-or updating a FOMOD mod opens the wizard on the answers of its last install.
-A mod's information lists the mods it requires and the mods that require it,
-read from the masters of the enabled plugins.
+The mod list's columns, filters and mouse gestures are in
+[usage.md](docs/guide/usage.md#the-mod-list), and each tab of the window under
+[The tabs](docs/guide/usage.md#the-tabs).
 
-### Plugins
+### Instances and profiles
 
-The load order has LOOT sorting built in, mod indexes as the game computes them,
-missing-master warnings, and your DLC and Creation Club content shown as
-unmanaged rows. The header counts the slots used in each index space (full,
-medium, light). Hovering a plugin shows its author, description and header
-version. On the Skyrim engines, a plugin whose same-named INI the game loads is
-marked.
-
-Plugins that LOOT flags as dirty are cleaned by xEdit's QuickAutoClean into a
-`Cleaned plugins` mod, never in place. Flag as light, into a new mod, writes a
-light copy of a plugin, and refuses when one of the newest saves loads that
-plugin as a full plugin (Skyrim and Fallout 4 saves).
-
-### Instances
-
-An instance is global, kept under `~/.local/share/Colony/Eidos/instances/`, or
-portable: a self-contained folder anywhere you want (a second drive, a games
-partition), movable and isolated like MO2's. Portable instances are remembered
-across sessions. The GUI, the Steam launch and every CLI command follow the one
-you last used, and any command takes the folder wherever it takes a game id.
-Details in [usage.md](docs/guide/usage.md#instances-global-and-portable).
-
-An instance can also run the game from a copy of the game folder inside the
-instance. When Eidos first opens a Wabbajack list, it runs the list's own copy:
-the folder its `ModOrganizer.ini` names, else a `Stock Game` or `Game Root`
-folder. Freeze this version, on the Game files card in Diagnostics, copies the
-store install into `<instance>/Stock Game`, so a store update no longer changes
-the files the game runs. When both folders are on one filesystem that can share
-blocks, such as btrfs or XFS, the copy shares them with the store install
-(reflink). On ext4, or across two filesystems, it is a full copy, and the size
-and free space are shown first. The store still starts the game. Return to the
-store version and Delete the copy undo it, and
-`eidos stock-game <instance> [use <folder> | store | freeze [--yes] | delete --yes]`
-does the same in a terminal. Morrowind, and Oblivion with
-`bUseMyGamesDirectory=0`, cannot run from a copy. Details in
-[usage.md](docs/guide/usage.md#game-files-the-store-install-or-a-copy).
-
-### Profiles
-
-Each profile has its own mod order, plugin state, INIs and saves. Saves are
-parsed and compared with your current plugins, with a button that enables what
-a save needs, and copied back to the prefix for Steam Cloud after every session.
-Saves that Steam Cloud brought from another device, or that a launch without
-Eidos left in the prefix, are listed on the Saves tab. Import copies them into
-the profile, and a save whose name the profile already uses comes in under a
-new `orphan-` name instead of replacing it.
-
-A profile can carry launch variables and wrappers (`env=NAME=value` and
-`wrapper=command`, one per line, in the INI editor) for its game and tool runs.
-For Skyrim SE, Enderal SE and Fallout 4, a Display card in Diagnostics sets the
-window size and mode in the profile's INI copies. Backups keeps restore points
-of the profile's INIs, and Eidos takes one before each BethINI Pie run. A
-profile's desktop shortcut starts the game through its store. `eidos sessions`
-lists the recorded runs and compares one with the current state.
+- An instance is global, kept under `~/.local/share/Colony/Eidos/instances/`,
+  or portable: a self-contained folder you can put anywhere and move, as with
+  MO2's portable instances. The window, the Steam launch and every CLI command
+  use the one you used last, and every command takes an instance's folder in
+  place of a game id
+  ([usage.md](docs/guide/usage.md#instances-global-and-portable)).
+- Saves belong to the profile. For Skyrim and Fallout 4 saves, Eidos compares
+  each save with your current plugins and offers a button that enables what it
+  needs. After every session the newest saves are copied back to the prefix
+  for Steam Cloud.
+- An instance can run the game from a copy of its folder: a Wabbajack list's
+  own copy, or the one *Freeze this version* makes, so a store update does not
+  change the files the game runs
+  ([usage.md](docs/guide/usage.md#game-files-the-store-install-or-a-copy)).
+- A profile can carry launch variables and wrappers for its game and tool
+  runs, and *Backups* keeps restore points of its mod list, load order and
+  INIs. `eidos sessions` lists the recorded runs and compares one with the
+  current state.
+- Eidos 1.18.4 and older kept its files in `~/.config/eidos/`,
+  `~/.local/share/eidos/` and `~/.local/state/`. The first launch of a newer
+  version carries them across to the Colony folders listed under
+  [Privacy](#privacy)
+  ([internals/paths.md](docs/internals/paths.md#moving-off-the-old-layout)).
 
 ### Nexus
 
-Connect an account to receive Mod Manager Download links, check for updates and
-see authors and their profiles. Each mod is checked, endorsed and linked on the
-Nexus domain its file came from, so a Skyrim SE mod in an Enderal SE instance
-stays on the Skyrim SE site. An update follows the successor chain the author
-set on Nexus, replaces the mod's folder with the new file (a backup of the old
-one is offered), keeps its priority and enabled state, and replays the FOMOD
-answers stored at install. `eidos nexus update <instance> --apply` does the same
-in a terminal on a premium account, and prints the file pages on a free one.
-Track and Endorse are in the mod menu, and every update check syncs them with
-your Nexus account. A mod's information has a Nexus page tab with its
-description and changelog as plain text, and its General tab ends with what the
-last update changed: the files added, removed and resized, and the masters added
-or removed. Install downloads when they finish (Preferences, Nexus, off by
-default) installs a download as soon as it finishes while the window is open.
-
-Collections install from their recipes with resumable progress and explicit
-reports for unsupported steps. Matching checks exact source files; incomplete
-older metadata stays unverified. The collection pane browses and searches the
-collections published for a game, shows when an installed collection has a newer
-revision, and walks a free account through the missing files one page at a
-time. When a drag breaks a collection's order rules, Diagnostics says so, and
-Restore collection order puts its mods back. The Downloads tab filters, sorts,
-hides and removes archives. Offline mode (Preferences, Nexus) stops Nexus access
-and the daily release check.
+- Signing in to Nexus, in your browser, lets Eidos take the site's Mod Manager
+  Download links, check for updates and show authors. `eidos nxm --register`,
+  which `install.sh` runs for you, makes Eidos the `nxm://` handler.
+- An update follows the successor chain the author set on Nexus and replaces
+  the mod's folder with the new file, with a backup of the old one offered.
+  The mod keeps its priority and enabled state, and the FOMOD answers stored at
+  install are replayed.
+- Collections install from their recipes, with resumable progress and a report
+  of the steps Eidos does not support. On a free account, Eidos opens each
+  missing required file's Nexus page in turn, and you press the page's download
+  button ([usage.md](docs/guide/usage.md#installing-a-nexus-collection)).
+- *Offline mode* (Preferences, Nexus) stops Nexus access and the daily release
+  check.
 
 ### Tools
 
-xEdit, BodySlide, DynDOLOD and other modding tools run through the merged view
-inside the game's Wine prefix (Steam's Proton prefix, or the one Heroic set up).
-They see your mods, their output lands in Overwrite, and one click turns that
-output into a real mod. For Skyrim SE, Eidos finds SSEEdit, SSEEdit
-QuickAutoClean, PGPatcher, Pandora, Nemesis, FNIS, BodySlide, DynDOLOD, TexGen,
-xLODGen, Synthesis and BethINI Pie in the game folder, inside a mod, or in the
-tools folder you keep beside your games, each with the runtimes it needs. The
-other games have their own list. Pandora, Nemesis, FNIS, BodySlide and Synthesis
-write their output into a named mod (`Nemesis Output` and so on).
+- xEdit, BodySlide, DynDOLOD and other modding tools run through the merged
+  view inside the game's Wine prefix (Steam's Proton prefix, or the one Heroic
+  set up). What they write lands in the Overwrite, and *Create mod...* moves it
+  into a new mod.
+- For Skyrim SE, Eidos finds SSEEdit, SSEEdit QuickAutoClean, PGPatcher,
+  Pandora, Nemesis, FNIS, BodySlide, DynDOLOD, TexGen, xLODGen, Synthesis and
+  BethINI Pie in the game folder, inside a mod, or in the tools folder you keep
+  beside your games, each with the runtimes it needs. The other games have
+  their own list.
+- Nothing is downloaded until you install a tool's prerequisites. The release
+  bundle ships Microsoft's Visual C++ 2015-2022 and .NET 8 Desktop Runtime
+  installers and the .NET 10 runtime. Without the bundle, Eidos downloads the
+  same files from Microsoft and checks each one against the SHA-256 built into
+  Eidos.
 
-The release bundle ships Microsoft's Visual C++ 2015-2022 and .NET 8 Desktop
-Runtime installers and the .NET 10 runtime. Eidos installs `vcrun2022` and
-.NET 8 with those installers, without winetricks, and without the bundle it
-downloads the same files from Microsoft, each checked against the SHA-256 built
-into Eidos. Synthesis gets the .NET 10 SDK, a 300 MB download that the bundle
-does not ship. The other prerequisites (.NET Framework 4.8, XACT and older .NET
-versions) still go through winetricks. Nothing is downloaded until you ask to
-install a tool's prerequisites.
-
-Pin the tools you use, hide the ones you do not, give a tool its own Steam AppID
-when it is its own Steam app, and write a `.desktop` shortcut that launches it
-through the merged view without opening Eidos. `eidos tool <game> import-mo2`
-lists the executables in the `ModOrganizer.ini` of a list's folder, and
-`--write` adds them. An exe in the Data tab can be run once or added as a tool,
-and `eidos tool <instance> run --exe <path>` runs one from a terminal. With Ask
-before playing, Run asks first when a generator's output is out of date.
-
-Stop ends a running game or tool. The File menu runs winecfg, regedit, the Wine
-file explorer and the Windows uninstaller in the game's prefix. Rebuild prefix,
-in Diagnostics, renames the prefix so Steam makes a new one, and deletes
-nothing. `eidos shell <instance>` opens a shell in the merged view, or runs the
-command given after `--`, and what it writes lands in Overwrite.
-
-While the window is in the background, Eidos can send a desktop notification
-when a tool run, a collection install, a pack or unpack, or the last running
-download ends, and when a LOOT sort fails. Notify the desktop when a long job
-ends, in Preferences, turns this on; it is off by default.
+[guide/tools.md](docs/guide/tools.md) covers each tool's setup, runtimes and
+output.
 
 ### Diagnostics
 
-The Diagnostics tab lists missing masters, orphaned archives, mod-list drift and
-damaged plugin sets, and after a run, what the script extender's own log says
-loaded. It also reports:
+The Diagnostics tab lists missing masters, archives no plugin loads, mod-list
+drift and a damaged load order, and after a run, the plugins the script
+extender's log lists as loaded. Other cards check the script extender against
+the game version, the Steam launch option, the Proton version,
+`PROTON_ENABLE_NVAPI` for DLSS, `enblocal.ini`, `vm.max_map_count` and the
+crash log of the last session; [troubleshooting.md](docs/guide/troubleshooting.md#health-cards)
+lists every card.
 
-- a script extender that is missing or does not match the game version
-- a game that changed since the last clean launch
-- a Steam launch option that does not start Eidos or has no `%command%` after it
-- a Proton older than the one that last set up the prefix, or one from the
-  Flatpak Steam
-- `PROTON_ENABLE_NVAPI` missing for DLSS, and exclusive fullscreen, which
-  stops Community Shaders' frame generation
-- an `enblocal.ini` without `LinuxVersion=true`
-- the crash log of the last session and the mods it names
-- Nexus requirements that are missing or disabled
-- an `nxm://` handler that is another program or a missing file
-- `sTestFile` lines, which make the game ignore `plugins.txt`
-- enabled `.esp` plugins in Starfield, and invalid or unpaired blueprint plugins
-- a patch whose loose files lose to the mod it patches
-- a mod whose copies of the script extender's Papyrus scripts win over the
-  extender's own
-- a low `vm.max_map_count` or open-files limit
-- game files on a Windows file system
-- BodySlide data paths that are not the game's Data folder, and folders in
-  `Overwrite/Root` that belong in Data
-- a list's `ModOrganizer.ini` that points tools at another game folder
-- a game copy that is missing or has no game executable
-
+*Find the mod behind a problem* repeats test runs on half of the suspects at a
+time, so 200 suspects take about 8 runs
+([usage.md](docs/guide/usage.md#finding-the-mod-behind-a-problem)).
 `eidos check <instance> [--json]` runs the checks that need no window and exits
-with 1 when it finds a problem. Copy report copies a report with your home
-folder written as `~` and your user name as `<user>`, and Save tree on the Data
-tab writes the merged Data tree with the source of each file, redacted the same
-way.
+with 1 when it finds a problem. *Copy report* copies a report with your home
+folder written as `~` and your user name as `<user>`, and *Save tree* on the
+Data tab writes the merged Data tree with the source of each file, redacted the
+same way.
 
-See [Integrity checks and generated output](docs/internals/integrity.md) for
-replacement protection, BSA/BA2 member conflicts, static SKSE diagnostics and
-generator receipts, including their limits.
+## Supported games
 
-### Where it keeps its own files
-
-Eidos uses the layout every program in the Colony family uses:
-`~/.config/Colony/Eidos/` for what you chose (preferences, your Nexus session,
-your instance list, the game and add-on definitions you wrote),
-`~/.local/share/Colony/Eidos/` for global instances, tool runtimes (downloaded,
-or copied from the bundle by `install.sh`) and session logs, and
-`~/.cache/Colony/Eidos/` for LOOT masterlists. Inside an instance,
-`Stock Game` holds a frozen copy of the game and `test-run/` holds a test run
-waiting for review.
-
-An older Eidos kept its files in `~/.config/eidos/`, `~/.local/share/eidos/` and
-`~/.local/state/`. The first launch after upgrading carries them across, says so
-in the log, and leaves the old directories as they were. Until a move has
-completed, Eidos keeps using the old files. Details in
-[internals/paths.md](docs/internals/paths.md).
-
-### Supported games
-
-Skyrim SE/AE is proven in real play. Fallout 4 is wired end to end too (F4SE
-swapped in automatically, archive invalidation, asterisk load order, LOOT, `.fos`
-saves); see [guide/fallout4.md](docs/guide/fallout4.md). Wired and looking for
-testers: Skyrim LE, Skyrim VR, Enderal SE, Fallout 4 VR, Fallout 3, Fallout NV,
-Starfield, Oblivion and Morrowind. Fallout 3, Fallout NV, Oblivion and Morrowind
-order plugins by the files' dates: Eidos keeps one order per profile and shows
-those dates inside the mount, without changing the files on disk.
-
-Four other games are wired and also looking for testers: Stellar Blade (Unreal
-`.pak` mods in `~mods`), Stardew Valley (SMAPI mods, with SMAPI installed
-separately), 7 Days to Die (`Mods/` folders beside the game) and Crimson Desert.
-Crimson Desert takes code mods only: ASI plugins, ReShade and loader DLLs in
-`bin64`. Its data mods, which live in PAZ groups, are not supported.
+| Game | State | Notes |
+|---|---|---|
+| Skyrim Special Edition and Anniversary Edition | played daily | SKSE, preloaders, Creation Club, LOOT |
+| Fallout 4 | wired end to end, needs testers | F4SE swapped in automatically, archive invalidation, asterisk load order, LOOT, `.fos` saves ([guide/fallout4.md](docs/guide/fallout4.md)) |
+| Skyrim LE, Skyrim VR, Enderal SE, Fallout 4 VR, Starfield | wired, needs testers | |
+| Fallout 3, Fallout NV, Oblivion, Morrowind | wired, needs testers | the game orders plugins by file date; Eidos sets the dates inside the mount only, one order per profile |
+| Stellar Blade | wired, needs testers | Unreal `.pak` mods in `~mods` |
+| Stardew Valley | wired, needs testers | SMAPI mods, with SMAPI installed separately; the Windows version under Proton only |
+| 7 Days to Die | wired, needs testers | `Mods/` folders beside the game |
+| Crimson Desert | wired, needs testers | code mods only (ASI, ReShade, loader DLLs in `bin64`); PAZ data mods unsupported |
 
 A game is one TOML file, and yours can go in `~/.config/Colony/Eidos/games/`
-without a rebuild: [internals/adding-games.md](docs/internals/adding-games.md).
+without a rebuild ([internals/adding-games.md](docs/internals/adding-games.md)).
 
 ## Installation
 
+You need:
+
+- x86_64 Linux. The release binaries need glibc 2.39 or newer.
+- FUSE 3: `fusermount3` on your `PATH` and a `/dev/fuse` your user can open.
+- A 7-Zip binary (`7z`, `7zz` or `7za`) for mod archives.
+- A Proton game that its store has started once, so that its Wine prefix
+  exists. Eidos detects the Steam copy of every game under
+  [Supported games](#supported-games). It also detects the GOG and Epic copies
+  of Skyrim SE, the Epic copies of Fallout 3 and Fallout: New Vegas, and the
+  GOG copy of Stardew Valley, which run through Heroic or Legendary.
+- Unprivileged user namespaces. When a kernel setting blocks them
+  (`kernel.unprivileged_userns_clone=0`, `user.max_user_namespaces=0`, or
+  AppArmor's `kernel.apparmor_restrict_unprivileged_userns=1`), the launch
+  error names it and gives the `sudo sysctl` command that changes it.
+
+Then:
+
+1. Install Eidos from Colony, or download `eidos-linux-bundle.tar.gz` from the
+   [latest release](https://github.com/Project-Colony/Eidos/releases/latest),
+   unpack it and run `./install.sh` (see
+   [Direct binary download](#direct-binary-download)).
+2. In Steam, right-click the game, open Properties, and set its Launch Options
+   to the absolute path of Eidos followed by `%command%`, as in the table
+   below.
+3. Press Play. Eidos opens on that game's instance. Install mods, sort with
+   LOOT, then press *Run* to start the game through the merged view.
+
+| Setup | Launch option or wrapper | Guide |
+|---|---|---|
+| Colony | `~/.local/share/Colony/apps/Eidos/eidos-linux %command%` | [Via Colony](docs/guide/install.md#via-colony) |
+| Release bundle | `~/.local/bin/eidos-gui %command%`, or `/usr/local/bin/eidos-gui %command%` after `./install.sh --system` | [A release bundle](docs/guide/install.md#a-release-bundle) |
+| Arch package | `/usr/bin/eidos-gui %command%` | [Arch](docs/guide/install.md#arch) |
+| Source build with `just install` | `~/.local/bin/eidos-gui %command%` | [From source](docs/guide/install.md#from-source) |
+| Heroic, for the GOG and Epic copies above | In the game's settings in Heroic, a wrapper with the absolute path of `eidos-gui` (or `eidos-linux`) as the executable and no arguments | [Launching the game](docs/guide/usage.md#launching-the-game) |
+| Legendary on its own | `wrapper =` and the absolute path of `eidos-gui` (or `eidos-linux`) under the game's `[<app>]` section of `~/.config/legendary/config.ini`, or under `[default]` | [Launching the game](docs/guide/usage.md#launching-the-game) |
+
 ### Via Colony (recommended)
 
-Search for **Eidos** in [Colony](https://github.com/Project-Colony/Colony) and
+Search for Eidos in [Colony](https://github.com/Project-Colony/Colony) and
 install it. Updates arrive through the launcher. Colony installs one file,
 `eidos-linux`: the window, and also the `eidos` command line when it is called
-through a link named `eidos`. That file carries neither the NIF model preview
-helper nor the Microsoft runtimes of the bundle below. Without the helper the
-preview says so and everything else works, and Eidos downloads a runtime from
-Microsoft when you install a tool's prerequisites. What to do after installing,
-and how to point Steam at it:
-[docs/guide/install.md](docs/guide/install.md#via-colony).
+through a link named `eidos`. That file has neither the NIF model preview
+helper nor the Microsoft runtimes of the release bundle. Without the helper the
+preview pane shows a notice and everything else works, and Eidos downloads a
+runtime from Microsoft when you install a tool's prerequisites.
+[install.md](docs/guide/install.md#via-colony) explains the `eidos` link and
+the Nexus download handler.
+
+### Arch Linux
+
+Eidos is not on the AUR. From a clone of this repository, the PKGBUILD builds
+the current `main` as the `eidos-git` package:
+
+```bash
+cd packaging && makepkg -si
+```
+
+It installs `eidos`, `eidos-gui`, `eidos-nif-preview`, `eidos-fuse` and
+`eidos-launch` into `/usr/bin`, with a system-wide `nxm://` handler, a desktop
+entry and the icons, and depends on `fuse3`, `7zip` and `xdg-utils`. It ships
+no `runtimes/` folder, so the Microsoft runtimes are downloaded when a tool
+needs them. To update, run `makepkg -si` again.
 
 ### Direct binary download
 
-Grab an asset from the [latest release](../../releases/latest):
+Download an asset from the
+[latest release](https://github.com/Project-Colony/Eidos/releases/latest):
 
 | Asset | What it is |
 |---|---|
@@ -364,17 +400,14 @@ cd eidos-linux-bundle
 ```
 
 The installer puts the binaries in `~/.local/bin` without sudo and copies the
-bundle's `runtimes/` to `~/.local/share/Colony/Eidos/runtimes`. `--system` and
-`--bindir DIR` put the binaries elsewhere, and `--from DIR` takes them from
-another folder. `--cap` asks sudo for `CAP_SYS_ADMIN`, which only the
-experimental FUSE passthrough needs, and passthrough stays off; `--no-cap` is the
-default. Both assets need x86_64 Linux with glibc 2.39 or newer, FUSE
-(`fusermount3`) and 7-Zip for mod archives.
+bundle's `runtimes/` to `~/.local/share/Colony/Eidos/runtimes`. Its options
+(`--system`, `--bindir DIR`, `--from DIR`, and `--cap` for the experimental
+FUSE passthrough) are in [install.md](docs/guide/install.md#a-release-bundle).
 
-Eidos does not update itself. Once a day at start, the window asks GitHub for
-the latest release, and when a newer one is out it shows a link to its release
-notes after Help in the menu bar. Preferences turns this off, and a copy under
-`/usr` outside `/usr/local`, which a package manager updates, never asks.
+Eidos does not update itself. To update, run the new bundle's `install.sh`
+([Updating](docs/guide/install.md#updating) has the other routes). When a newer
+release is out, a link to its release notes appears after Help in the menu bar;
+the Release check row under [Privacy](#privacy) says when Eidos checks.
 
 ### Build from source
 
@@ -384,116 +417,89 @@ just build
 just install
 ```
 
-Requires Rust 1.100 or newer (the `rust-version` CI checks; CI and releases
-build with 1.100.0), plus `just`, CMake 3.20+ and a C++17 compiler for the NIF
-preview helper. `just build` uses the release profile: one codegen unit and fat
-LTO. A cold build of `eidos` and `eidos-gui` with 3 build jobs took 334 seconds
-that way and 243 seconds with thin LTO, and fat LTO makes `eidos` 1.2 MB and
-`eidos-gui` 3.8 MB smaller (measurements in `Cargo.toml`).
-`just profile=dev build` compiles faster. An Arch package builds from
-`packaging/PKGBUILD`. Prerequisites and the commands without `just`:
-[docs/guide/install.md](docs/guide/install.md).
+Requires Rust 1.100 or newer, plus `just`, CMake 3.20+ and a C++17 compiler for
+the NIF preview helper. `just build` uses the release profile, with one codegen
+unit and fat LTO, and `just profile=dev build` compiles faster.
+[install.md](docs/guide/install.md#from-source) has the build times, the binary
+sizes and the commands without `just`.
 
 ### Steam launch options
 
 Eidos runs as the game's launch command, which is how it mounts before the game
-starts. The base line is all most setups need, with the absolute path of your
-install (Steam does not read your `PATH`):
+starts. Most setups need only this line:
 
 ```
 ~/.local/bin/eidos-gui %command%
 ```
 
-From Colony that path is `~/.local/share/Colony/apps/Eidos/eidos-linux`. Then
-press Play: Eidos opens on that game's instance, and Run starts the game through
-the merged view.
+> [!IMPORTANT]
+> Steam does not read your `PATH`. Write the absolute path of your install, as
+> the table under [Installation](#installation) lists it. From Colony it is
+> `~/.local/share/Colony/apps/Eidos/eidos-linux`.
 
-In a window you opened yourself, Run asks Steam to start the game
-(`steam -applaunch <appid>`), so the launch option still applies, and you press
-Run in the window Steam opens. Heroic gets a `heroic://launch` link, and
-Legendary runs `legendary launch <app>`, once Eidos is set as the game's wrapper
-there. When the store's setting is missing, Run starts nothing and says what to
-set: [guide/usage.md](docs/guide/usage.md#launching-the-game). With Start the
-game at once when a store opens Eidos (Preferences, off by default), Eidos runs
-the Diagnostics checks and starts the game without showing its window when
-nothing needs attention.
+If you open Eidos yourself instead of pressing Play, *Run* hands the game to
+its store: it runs `steam -applaunch <appid>`, opens a `heroic://launch` link,
+or runs `legendary launch <app>`. The store then applies the launch option or
+wrapper and starts Eidos again, and you press *Run* in that window. When the
+store's setting is missing, *Run* starts nothing and shows which setting to
+add. With *Start the game at once when a store opens Eidos* (Preferences, off
+by default), Eidos runs the Diagnostics checks and starts the game without
+showing its window when nothing needs attention.
 
-Everything else is environment variables stacked in front of it, and they
-combine freely:
+Environment variables go in front of that line. You can combine them.
 
-| You want... | Put in front |
+| To get | Put in front of the line |
 |---|---|
-| DLSS with Community Shaders | `PROTON_ENABLE_NVAPI=1`. Without it DLSS never initialises and says nothing; the full checklist is [guide/graphics.md](docs/guide/graphics.md) |
+| DLSS with Community Shaders | `PROTON_ENABLE_NVAPI=1`. Without it DLSS does not start and no error appears; the full checklist is in [guide/graphics.md](docs/guide/graphics.md) |
 | an FPS counter on screen | `DXVK_HUD=fps` |
-| driver-level frame interpolation, zero mods (RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`, never together with Community Shaders' own frame generation |
+| driver-level frame interpolation with no mod (RTX 40/50) | `NVPRESENT_ENABLE_SMOOTH_MOTION=1`, never together with Community Shaders' own frame generation |
 | verbose logs for a bug report | `EIDOS_LOG=debug` (session logs land in `~/.local/share/Colony/Eidos/logs/`) |
-| a per-session I/O report from the mount | `EIDOS_FUSE_STATS=1` |
-| a different FUSE worker count | `EIDOS_FUSE_THREADS=8` (default 4; `1` is the first thing to try when chasing a concurrency bug) |
 | this launch pinned to one portable instance | `EIDOS_INSTANCE=/path/to/folder`. Without it Eidos opens the instance you last used |
-| the window for one launch while Start the game at once is on | `EIDOS_WINDOW=1` |
+| the window for one launch while *Start the game at once* is on | `EIDOS_WINDOW=1` |
 
-The line to keep for a modern modded setup (Community Shaders, DLSS, frame
-generation) is the final command, not an example:
+For Community Shaders with DLSS and frame generation, the line becomes:
 
 ```
 PROTON_ENABLE_NVAPI=1 ~/.local/bin/eidos-gui %command%
 ```
 
-Add `DXVK_HUD=fps` in front while verifying the setup works, and drop it once it
-does.
-
-The same variables can go in the profile's launch variables instead of the Steam
-line, which keeps them per profile and applies them to tool runs too:
-[guide/usage.md](docs/guide/usage.md#variables-and-wrappers-per-profile).
-
-The deeper diagnostic switches (`EIDOS_FUSE_TRACE`, the cache and index
-bisection toggles, why `EIDOS_FUSE_PASSTHROUGH` is off by default) are in
-[guide/troubleshooting.md](docs/guide/troubleshooting.md).
+The same variables can go in a profile's launch variables instead, which keeps
+them per profile and applies them to tool runs too
+([usage.md](docs/guide/usage.md#variables-and-wrappers-per-profile)). The
+mount's debugging switches (`EIDOS_FUSE_STATS`, `EIDOS_FUSE_THREADS`,
+`EIDOS_FUSE_TRACE`, and the cache and index bisection toggles) are in
+[troubleshooting.md](docs/guide/troubleshooting.md#diagnosing-the-vfs), and
+[Why passthrough is off by default](docs/guide/troubleshooting.md#why-passthrough-is-off-by-default)
+covers `EIDOS_FUSE_PASSTHROUGH`.
 
 ## Documentation
 
 Everything is in [docs/](docs/), indexed by who is reading at
-[docs/README.md](docs/README.md): the user guide (installation, the CLI and the
-GUI, tools such as xEdit and DynDOLOD, graphics, troubleshooting), how Eidos
-works inside, and why it exists. Security policy and how to report a
-vulnerability: [SECURITY.md](SECURITY.md).
+[docs/README.md](docs/README.md). The pages most people need:
 
-## Language
+| Document | What it covers |
+|---|---|
+| [guide/install.md](docs/guide/install.md) | getting Eidos on your machine and pointing Steam at it |
+| [guide/usage.md](docs/guide/usage.md) | the CLI and the GUI, end to end |
+| [guide/tools.md](docs/guide/tools.md) | xEdit, BodySlide, DynDOLOD: adding them, and the runtimes their name selects |
+| [guide/fallout4.md](docs/guide/fallout4.md) | Fallout 4: why it needs no launch hack, the version branches, the NVIDIA weapon-debris crash |
+| [guide/graphics.md](docs/guide/graphics.md) | Community Shaders, DLSS and frame generation: the launch option, and the settings that stop them without an error |
+| [guide/troubleshooting.md](docs/guide/troubleshooting.md) | when something looks wrong: switches, counters, known issues |
 
-The pages a player needs are translated. English is the reference: when a
-translation disagrees with it, the English file is right.
+[SECURITY.md](SECURITY.md) has the security policy and how to report a
+vulnerability.
 
-- **Français** - [README](docs/i18n/fr/README.md) · [index](docs/i18n/fr/docs/README.md) · [install](docs/i18n/fr/docs/guide/install.md) · [usage](docs/i18n/fr/docs/guide/usage.md) · [tools](docs/i18n/fr/docs/guide/tools.md) · [fallout4](docs/i18n/fr/docs/guide/fallout4.md) · [graphics](docs/i18n/fr/docs/guide/graphics.md) · [troubleshooting](docs/i18n/fr/docs/guide/troubleshooting.md) · [extensions](docs/i18n/fr/docs/guide/extensions.md)
-- **Русский** - [README](docs/i18n/ru/README.md) · [index](docs/i18n/ru/docs/README.md) · [install](docs/i18n/ru/docs/guide/install.md) · [usage](docs/i18n/ru/docs/guide/usage.md) · [tools](docs/i18n/ru/docs/guide/tools.md) · [fallout4](docs/i18n/ru/docs/guide/fallout4.md) · [graphics](docs/i18n/ru/docs/guide/graphics.md) · [troubleshooting](docs/i18n/ru/docs/guide/troubleshooting.md) · [extensions](docs/i18n/ru/docs/guide/extensions.md)
-- **Deutsch** - [README](docs/i18n/de/README.md) · [index](docs/i18n/de/docs/README.md) · [install](docs/i18n/de/docs/guide/install.md) · [usage](docs/i18n/de/docs/guide/usage.md) · [tools](docs/i18n/de/docs/guide/tools.md) · [fallout4](docs/i18n/de/docs/guide/fallout4.md) · [graphics](docs/i18n/de/docs/guide/graphics.md) · [troubleshooting](docs/i18n/de/docs/guide/troubleshooting.md) · [extensions](docs/i18n/de/docs/guide/extensions.md)
-- **Español** - [README](docs/i18n/es/README.md) · [index](docs/i18n/es/docs/README.md) · [install](docs/i18n/es/docs/guide/install.md) · [usage](docs/i18n/es/docs/guide/usage.md) · [tools](docs/i18n/es/docs/guide/tools.md) · [fallout4](docs/i18n/es/docs/guide/fallout4.md) · [graphics](docs/i18n/es/docs/guide/graphics.md) · [troubleshooting](docs/i18n/es/docs/guide/troubleshooting.md) · [extensions](docs/i18n/es/docs/guide/extensions.md)
-- **Português (BR)** - [README](docs/i18n/pt-BR/README.md) · [index](docs/i18n/pt-BR/docs/README.md) · [install](docs/i18n/pt-BR/docs/guide/install.md) · [usage](docs/i18n/pt-BR/docs/guide/usage.md) · [tools](docs/i18n/pt-BR/docs/guide/tools.md) · [fallout4](docs/i18n/pt-BR/docs/guide/fallout4.md) · [graphics](docs/i18n/pt-BR/docs/guide/graphics.md) · [troubleshooting](docs/i18n/pt-BR/docs/guide/troubleshooting.md) · [extensions](docs/i18n/pt-BR/docs/guide/extensions.md)
-- **简体中文** - [README](docs/i18n/zh-CN/README.md) · [index](docs/i18n/zh-CN/docs/README.md) · [install](docs/i18n/zh-CN/docs/guide/install.md) · [usage](docs/i18n/zh-CN/docs/guide/usage.md) · [tools](docs/i18n/zh-CN/docs/guide/tools.md) · [fallout4](docs/i18n/zh-CN/docs/guide/fallout4.md) · [graphics](docs/i18n/zh-CN/docs/guide/graphics.md) · [troubleshooting](docs/i18n/zh-CN/docs/guide/troubleshooting.md) · [extensions](docs/i18n/zh-CN/docs/guide/extensions.md)
-- **Polski** - [README](docs/i18n/pl/README.md) · [index](docs/i18n/pl/docs/README.md) · [install](docs/i18n/pl/docs/guide/install.md) · [usage](docs/i18n/pl/docs/guide/usage.md) · [tools](docs/i18n/pl/docs/guide/tools.md) · [fallout4](docs/i18n/pl/docs/guide/fallout4.md) · [graphics](docs/i18n/pl/docs/guide/graphics.md) · [troubleshooting](docs/i18n/pl/docs/guide/troubleshooting.md) · [extensions](docs/i18n/pl/docs/guide/extensions.md)
-- **Italiano** - [README](docs/i18n/it/README.md) · [index](docs/i18n/it/docs/README.md) · [install](docs/i18n/it/docs/guide/install.md) · [usage](docs/i18n/it/docs/guide/usage.md) · [tools](docs/i18n/it/docs/guide/tools.md) · [fallout4](docs/i18n/it/docs/guide/fallout4.md) · [graphics](docs/i18n/it/docs/guide/graphics.md) · [troubleshooting](docs/i18n/it/docs/guide/troubleshooting.md) · [extensions](docs/i18n/it/docs/guide/extensions.md)
-- **Українська** - [README](docs/i18n/uk/README.md) · [index](docs/i18n/uk/docs/README.md) · [install](docs/i18n/uk/docs/guide/install.md) · [usage](docs/i18n/uk/docs/guide/usage.md) · [tools](docs/i18n/uk/docs/guide/tools.md) · [fallout4](docs/i18n/uk/docs/guide/fallout4.md) · [graphics](docs/i18n/uk/docs/guide/graphics.md) · [troubleshooting](docs/i18n/uk/docs/guide/troubleshooting.md) · [extensions](docs/i18n/uk/docs/guide/extensions.md)
-- **日本語** - [README](docs/i18n/ja/README.md) · [index](docs/i18n/ja/docs/README.md) · [install](docs/i18n/ja/docs/guide/install.md) · [usage](docs/i18n/ja/docs/guide/usage.md) · [tools](docs/i18n/ja/docs/guide/tools.md) · [fallout4](docs/i18n/ja/docs/guide/fallout4.md) · [graphics](docs/i18n/ja/docs/guide/graphics.md) · [troubleshooting](docs/i18n/ja/docs/guide/troubleshooting.md) · [extensions](docs/i18n/ja/docs/guide/extensions.md)
-- **繁體中文** - [README](docs/i18n/zh-TW/README.md) · [index](docs/i18n/zh-TW/docs/README.md) · [install](docs/i18n/zh-TW/docs/guide/install.md) · [usage](docs/i18n/zh-TW/docs/guide/usage.md) · [tools](docs/i18n/zh-TW/docs/guide/tools.md) · [fallout4](docs/i18n/zh-TW/docs/guide/fallout4.md) · [graphics](docs/i18n/zh-TW/docs/guide/graphics.md) · [troubleshooting](docs/i18n/zh-TW/docs/guide/troubleshooting.md) · [extensions](docs/i18n/zh-TW/docs/guide/extensions.md)
-- **Čeština** - [README](docs/i18n/cs/README.md) · [index](docs/i18n/cs/docs/README.md) · [install](docs/i18n/cs/docs/guide/install.md) · [usage](docs/i18n/cs/docs/guide/usage.md) · [tools](docs/i18n/cs/docs/guide/tools.md) · [fallout4](docs/i18n/cs/docs/guide/fallout4.md) · [graphics](docs/i18n/cs/docs/guide/graphics.md) · [troubleshooting](docs/i18n/cs/docs/guide/troubleshooting.md) · [extensions](docs/i18n/cs/docs/guide/extensions.md)
-- **한국어** - [README](docs/i18n/ko/README.md) · [index](docs/i18n/ko/docs/README.md) · [install](docs/i18n/ko/docs/guide/install.md) · [usage](docs/i18n/ko/docs/guide/usage.md) · [tools](docs/i18n/ko/docs/guide/tools.md) · [fallout4](docs/i18n/ko/docs/guide/fallout4.md) · [graphics](docs/i18n/ko/docs/guide/graphics.md) · [troubleshooting](docs/i18n/ko/docs/guide/troubleshooting.md) · [extensions](docs/i18n/ko/docs/guide/extensions.md)
-- **Türkçe** - [README](docs/i18n/tr/README.md) · [index](docs/i18n/tr/docs/README.md) · [install](docs/i18n/tr/docs/guide/install.md) · [usage](docs/i18n/tr/docs/guide/usage.md) · [tools](docs/i18n/tr/docs/guide/tools.md) · [fallout4](docs/i18n/tr/docs/guide/fallout4.md) · [graphics](docs/i18n/tr/docs/guide/graphics.md) · [troubleshooting](docs/i18n/tr/docs/guide/troubleshooting.md) · [extensions](docs/i18n/tr/docs/guide/extensions.md)
-- **Nederlands** - [README](docs/i18n/nl/README.md) · [index](docs/i18n/nl/docs/README.md) · [install](docs/i18n/nl/docs/guide/install.md) · [usage](docs/i18n/nl/docs/guide/usage.md) · [tools](docs/i18n/nl/docs/guide/tools.md) · [fallout4](docs/i18n/nl/docs/guide/fallout4.md) · [graphics](docs/i18n/nl/docs/guide/graphics.md) · [troubleshooting](docs/i18n/nl/docs/guide/troubleshooting.md) · [extensions](docs/i18n/nl/docs/guide/extensions.md)
+## Translations
 
-Everything else is English. `docs/internals/` and `docs/project/` are read by
-people who are also reading the Rust, `CHANGELOG.md` is generated, and
-`SECURITY.md` is not translated either. Translating the first two would add
-more than 28,000 words to keep in sync for readers who do not need them.
+The pages a player needs are translated into 15 languages. English is the
+reference: when a translation disagrees with it, the English file is right.
 
-Each translation carries the hash of the English file it was made from, and CI
-fails while that hash no longer matches the English; see
-[`scripts/i18n-check.sh`](scripts/i18n-check.sh). The translation is then
-updated and restamped with `scripts/i18n-check.sh --fix`. An out-of-date
-translation is updated, not removed.
+[Français](docs/i18n/fr/README.md) | [Русский](docs/i18n/ru/README.md) | [Deutsch](docs/i18n/de/README.md) | [Español](docs/i18n/es/README.md) | [Português (BR)](docs/i18n/pt-BR/README.md) | [简体中文](docs/i18n/zh-CN/README.md) | [Polski](docs/i18n/pl/README.md) | [Italiano](docs/i18n/it/README.md) | [Українська](docs/i18n/uk/README.md) | [日本語](docs/i18n/ja/README.md) | [繁體中文](docs/i18n/zh-TW/README.md) | [Čeština](docs/i18n/cs/README.md) | [한국어](docs/i18n/ko/README.md) | [Türkçe](docs/i18n/tr/README.md) | [Nederlands](docs/i18n/nl/README.md)
 
-A language is one directory. `docs/i18n/<lang>/` mirrors the repo root, so
-`docs/i18n/de/docs/guide/install.md` is the German `docs/guide/install.md`. That
-is why a link between two translated pages is the same string as the link
-between their English originals, and why removing a language is one `rm -r`.
+Everything else is English: `docs/internals/`, `docs/project/`, `CHANGELOG.md`
+and `SECURITY.md`. Each translation carries the hash of the English file it was
+made from, and CI fails until an out-of-date translation is updated and
+restamped ([internals/contributing.md](docs/internals/contributing.md#build-and-test)).
 
 ## Code signing policy
 
@@ -538,12 +544,12 @@ check.
 
 | Data | Stored or sent | Where, and why |
 |---|---|---|
-| Preferences, instance list, game and add-on definitions | stored | `~/.config/Colony/Eidos/` |
+| Preferences, instance list, game definitions and extension manifests | stored | `~/.config/Colony/Eidos/` |
 | Instances, tool runtimes, session logs | stored | `~/.local/share/Colony/Eidos/`, or the folder you chose for a portable instance |
 | LOOT masterlists | stored | `~/.cache/Colony/Eidos/loot/` |
 | Release check | sent | At start, at most once a day, one request to `api.github.com/repos/Project-Colony/Eidos/releases/latest`. Eidos reads the release tag only and downloads nothing. It is on by default and off in Preferences, and it is skipped in Offline mode and for a copy installed under `/usr` outside `/usr/local`, which a package manager updates. [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) |
 | Nexus sign-in | sent | Signing in opens `users.nexusmods.com` in your browser, which hands the result back to a listener Eidos opens on `127.0.0.1` for that sign-in only. Eidos then trades it for tokens at `users.nexusmods.com/oauth/token` and fetches the public keys Nexus signs them with. [Nexus Mods privacy policy](https://help.nexusmods.com/article/20-privacy-policy) |
-| Nexus credentials | stored | The access and refresh tokens, in `~/.config/Colony/Eidos/nexus.ini` with mode 0600. An `api_key=` line written there by an older Eidos is kept but never read; delete it if you like. |
+| Nexus credentials | stored | The access and refresh tokens, in `~/.config/Colony/Eidos/nexus.ini` with mode 0600. An `api_key=` line written there by an older Eidos is kept but never read. You can delete it. |
 | Nexus requests | sent | `api.nexusmods.com`, when you use a Nexus feature: your account name and premium status, mod and file details, update checks, collections and download links. Your endorsements and tracked mods are read on each update check and written when you press Endorse or Track. Mod requirements, descriptions and changelogs, and collection search, go to `api.nexusmods.com/v2/graphql`. Every request carries your access token and names Eidos and its version. |
 | Nexus downloads | sent | The files you ask for, from the Nexus CDN host the download link names, saved in the instance's downloads folder with an MO2-format `.meta` beside each one. |
 | `nxm://` links | stored | `eidos nxm --register`, which `install.sh` runs for you, writes `~/.local/share/applications/eidos-nxm.desktop` and makes it the `nxm://` handler through `xdg-mime`, so the site's Mod Manager Download button hands its link to Eidos. The Arch package installs the same entry system-wide. |
@@ -555,7 +561,7 @@ check.
 | Shortcuts | stored | `install.sh` writes `eidos.desktop` and its icons under `~/.local/share`; a tool or profile shortcut you create goes to `~/.local/share/applications`. |
 | Desktop notifications | neither | Off by default. When on, they go to your desktop's notification service over D-Bus (`org.freedesktop.Notifications`) and name the job that ended. |
 | Links you open | neither | Mod pages and other links open in your own browser through `xdg-open`. |
-| Add-ons | neither | Extensions you install run as their own programs on your machine; what they do is theirs. |
+| Extensions | neither | [Extensions](docs/guide/extensions.md) you install run as their own programs on your machine. This table does not cover what they do. |
 
 ## License
 
@@ -573,10 +579,10 @@ The other Rust crates in the binaries keep their own licenses (MIT, Apache-2.0,
 BSD and similar). The release bundle carries their notices in `licenses/crates/`,
 with an index of every crate and its license.
 
-The binaries also embed eight genuine Microsoft DirectX redistributable DLLs
-(`d3dcompiler_47`, `d3dcompiler_43`, `d3dx9_43` and `d3dx11_43`, 32- and 64-bit),
-stored gzip-compressed (7.9 MB instead of 17.9 MB), which Eidos unpacks and
-deploys into the game's prefix when a mod or tool needs them. They stay under
+The binaries also embed eight of Microsoft's own DirectX redistributable DLLs
+(`d3dcompiler_47`, `d3dcompiler_43`, `d3dx9_43` and `d3dx11_43`, 32- and
+64-bit), stored gzip-compressed (7.9 MB instead of 17.9 MB). Eidos unpacks them
+into the game's prefix when a mod or tool needs them. They stay under
 Microsoft's redistributable terms; see their
 [provenance](crates/eidos-gamefeatures/assets/PROVENANCE.md).
 
@@ -584,3 +590,14 @@ The release bundle also carries, under `runtimes/`, Microsoft's Visual C++
 2015-2022 installers, the .NET 8 Desktop Runtime installer and the .NET 10
 runtime zip, as Microsoft publishes them. Their terms are in
 `licenses/microsoft-runtimes/` (`vc_redist.txt`, `dotnet.txt`).
+
+### Credits
+
+- [ModOrganizer2](https://github.com/ModOrganizer2/modorganizer) and
+  [usvfs](https://github.com/ModOrganizer2/usvfs): Eidos follows their
+  behaviour, and its MO2 compatibility was checked against their source
+- [LOOT](https://loot.github.io/): the sorting engine, through libloot
+- [Fluorine-Manager](https://github.com/SulfurNitride/Fluorine-Manager),
+  [Limo](https://github.com/limo-app/limo) and the other Linux managers:
+  [project/landscape.md](docs/project/landscape.md) compares Eidos with each of
+  them
