@@ -47,12 +47,42 @@ pub(crate) const DL_C_VERSION: f32 = 56.0; // "1.0.1"
 pub(crate) const DL_C_SIZE: f32 = 66.0; // "10.3 MiB"
 
 pub(crate) const DL_C_STATUS: f32 = 66.0; // "Installed"
-                                          // Sized on the WIDEST pair the column can ever hold at once, which is not the
-                                          // resting state: "Reinstall" beside Delete armed as "Confirm?". Sizing it on
-                                          // "Install" + "Delete" would clip the two labels that only appear when something
-                                          // is at stake.
 
-pub(crate) const DL_C_ACTIONS: f32 = 128.0;
+/// The action column: wide enough for the most buttons a row can show at once,
+/// each with its longer label. A finished row holds four - Identify or Nexus,
+/// Hide or Unhide, Install or Reinstall, Delete or its armed "Confirm?" - and a
+/// stalled one the readout, Resume and Delete.
+///
+/// Measured, not a constant. It was 128px, sized when a row had two buttons;
+/// Nexus, Hide and Identify came later and pushed Install half out of the cell
+/// and Delete out of sight, in every language. A constant would be right for one
+/// language and one font at most: "Réinstaller" and "Confirmer ?" are longer
+/// than their English, and the dyslexia-friendly font is wider than both.
+///
+/// Every row gets the same width whatever it shows, so the Version, Size and
+/// Status columns stay aligned and a row does not move when Delete is armed.
+pub(crate) fn dl_actions_w() -> f32 {
+    // Each button: its widest label plus the padding on both sides.
+    let slot = |size: f32, padding: f32, labels: &[&str]| {
+        labels
+            .iter()
+            .map(|l| text_width(l, size))
+            .fold(0.0, f32::max)
+            + 2.0 * padding
+    };
+    let (big, small) = (sz(11), sz(10));
+    let finished = slot(big, 4.0, &[t("dl_identify"), "...", "Nexus"])
+        + slot(big, 4.0, &[t("info_hide"), t("info_unhide")])
+        + slot(big, 4.0, &[t("install_install"), t("dl_reinstall")])
+        + slot(big, 4.0, &[t("common_delete"), t("common_confirm")])
+        + 3.0 * 4.0;
+    let stalled = scaled(DL_READOUT_W)
+        + slot(small, 3.0, &[t("dl_resume"), t("dl_pause")])
+        + slot(small, 3.0, &[t("common_delete"), t("common_confirm")])
+        + 2.0 * 5.0;
+    // A pixel of slack per button for the rounding between measure and layout.
+    finished.max(stalled) + 4.0
+}
 
 /// Fixed height for the action cell, so a row does not change height at the one
 /// moment it changes CONTENT: a finishing download swaps its progress bar for
@@ -69,6 +99,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
         return text(t("panel_no_instance")).into();
     };
     let dir = inst.downloads_dir();
+    let actions_w = dl_actions_w();
 
     let header = Row::new()
         .spacing(8)
@@ -170,7 +201,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
                 .size(sz(11))
                 .width(Length::Fixed(scaled(DL_C_STATUS))),
         )
-        .push(Space::new().width(Length::Fixed(scaled(DL_C_ACTIONS))));
+        .push(Space::new().width(Length::Fixed(actions_w)));
 
     let mut rows = Column::new().spacing(2);
     if app.downloads.is_empty() {
@@ -236,7 +267,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             let cell = Row::new()
                 .spacing(5)
                 .align_y(iced::Alignment::Center)
-                .width(Length::Fixed(scaled(DL_C_ACTIONS)))
+                .width(Length::Fixed(actions_w))
                 .height(Length::Fixed(scaled(DL_ACTION_H)));
             // A live transfer offers nothing: there is nothing to do but wait,
             // and Install on a partial file would be a lie. A STALLED one has to
@@ -335,7 +366,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             let mut actions = Row::new()
                 .spacing(4)
                 .align_y(iced::Alignment::Center)
-                .width(Length::Fixed(scaled(DL_C_ACTIONS)))
+                .width(Length::Fixed(actions_w))
                 .height(Length::Fixed(scaled(DL_ACTION_H)));
             // An archive with no sidecar has no mod id, so no version, no update
             // check and no Nexus page - and every archive copied in by hand

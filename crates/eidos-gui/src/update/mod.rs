@@ -1986,6 +1986,7 @@ pub(crate) fn open_instance(app: &mut App, inst: Instance) {
         .cleaning
         .take()
         .filter(|c| c.scratch.starts_with(&inst.root));
+    app.kind = opened_kind(&inst, app.kind);
     app.created = Some(inst);
     // Another instance's LOOT verdicts must not decorate this one's plugins.
     app.loot_meta = None;

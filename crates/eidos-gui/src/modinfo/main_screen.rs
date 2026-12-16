@@ -161,6 +161,10 @@ pub(crate) fn right_pane<'a>(app: &App) -> Element<'a, Message> {
         Tab::Diagnostics => diagnostics_panel(app),
     };
 
+    // Onto a second line when the pane is narrow. In one row the last tab was
+    // squeezed instead, and "Diagnostics (2)" wrapped inside its button and was
+    // cut off at the pane's edge.
+    let tabs = tabs.wrap().vertical_spacing(4);
     let inner = Column::new().spacing(8).push(top).push(tabs).push(content);
     let portion = 1000_u16.saturating_sub((app.split * 1000.0) as u16);
     container(inner)

@@ -1559,9 +1559,11 @@ fn french_data_actions_fit_their_cell_on_one_line() {
         let panel = crate::i18n::with_locale(Locale::Fr, || crate::modinfo::data_panel(&app));
         let drawn = positions(panel, &mut renderer).labels;
         // The header's empty label after Modified spans the action column.
+        // Modified gives way in a narrow pane; Size is then the one before it.
         let at = drawn
             .iter()
             .position(|(s, _)| s == fr("col_modified"))
+            .or_else(|| drawn.iter().position(|(s, _)| s == fr("col_size")))
             .unwrap_or_else(|| panic!("no header: {drawn:?}"));
         let cell = drawn[at + 1].1;
         let line = drawn
@@ -2407,4 +2409,182 @@ fn the_french_bisect_actions_fit_the_stage_area() {
         app.test_state = None;
     }
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// A finished download can show four buttons at once - Nexus, Unhide, Reinstall
+/// and an armed Delete - and every one of them must be inside the row, in each
+/// language, at each text size and in the dyslexia-friendly font. The column was
+/// a 128 px constant from when a row had two buttons: Install was cut in half and
+/// Delete was off the edge of the pane.
+#[test]
+fn every_download_action_fits_its_row_in_every_language_and_text_size() {
+    use colony_ui::i18n::Locale;
+    use colony_ui::typography::{FontSize, TextSize};
+    let _look = crate::test_support::look_lock();
+    iced::advanced::graphics::text::font_system()
+        .write()
+        .unwrap()
+        .load_font(std::borrow::Cow::Borrowed(colony_ui::fonts::BYTES[3]));
+    let file = "SkyUI_5_2_SE-12604-5-2SE.7z";
+    let meta = "[General]\ngameName=skyrimse\nmodID=12604\nfileID=35407\nname=SkyUI\nmodName=SkyUI\nversion=5.2SE\ninstalled=true\nremoved=true\n";
+    let mut app = crate::test_support::downloads_app(
+        &[(file, b"7z archive")],
+        &[(&format!("{file}.meta"), meta)],
+    );
+    let game = crate::test_support::app_for_game("skyrimse");
+    app.games = game.games;
+    app.selected = Some(0);
+    app.dl_show_hidden = true;
+    crate::load_downloads(&mut app);
+    app.confirm_delete_download = Some(file.into());
+    let mut renderer = renderer();
+    const PANE: f32 = 1200.0;
+    for locale in [Locale::En, Locale::Fr] {
+        let wanted = [
+            "Nexus".to_string(),
+            crate::i18n::t_in(locale, "info_unhide").to_string(),
+            crate::i18n::t_in(locale, "dl_reinstall").to_string(),
+            crate::i18n::t_in(locale, "common_confirm").to_string(),
+        ];
+        for (font, text) in [
+            (FontSize::Default, TextSize::Default),
+            (FontSize::Small, TextSize::Small),
+            (FontSize::Large, TextSize::XLarge),
+        ] {
+            for dyslexia in [false, true] {
+                let mut look = crate::preferences::UiPreferences::default();
+                look.standard.font_size = font;
+                look.standard.text_size_a11y = text;
+                look.standard.apply();
+                colony_ui::set_dyslexia_font(dyslexia);
+                let panel = crate::i18n::with_locale(locale, || {
+                    container(crate::modinfo::downloads_panel(&app))
+                        .width(PANE)
+                        .into()
+                });
+                let drawn = positions(panel, &mut renderer).labels;
+                colony_ui::set_dyslexia_font(false);
+                let at = |label: &str| {
+                    drawn
+                        .iter()
+                        .find(|(s, _)| s == label)
+                        .unwrap_or_else(|| {
+                            panic!("{locale:?} {font:?} {text:?}: no {label}: {drawn:?}")
+                        })
+                        .1
+                };
+                let boxes: Vec<_> = wanted.iter().map(|l| at(l)).collect();
+                colony_ui::set_dyslexia_font(dyslexia);
+                for (label, b) in wanted.iter().zip(&boxes) {
+                    // Squeezed, iced narrows the button rather than letting it
+                    // out of the row, so the label's own width is the tell.
+                    let natural = crate::theme::text_width(label, sz(11));
+                    assert!(
+                        b.width + 0.5 >= natural,
+                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {label} drawn {} wide, needs {natural}",
+                        b.width
+                    );
+                    assert!(
+                        b.x + b.width <= PANE + 0.5,
+                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {label} ends at {} past the pane's {PANE}",
+                        b.x + b.width
+                    );
+                }
+                colony_ui::set_dyslexia_font(false);
+                // One line each, side by side and in order: a label squeezed by
+                // its neighbour wraps, or is pushed onto the next one.
+                for pair in boxes.windows(2) {
+                    assert!(
+                        pair[0].x + pair[0].width <= pair[1].x + 0.5,
+                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {pair:?} overlap"
+                    );
+                    assert!(
+                        (pair[0].center_y() - pair[1].center_y()).abs() < 1.0,
+                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {pair:?} are not on one line"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A narrow pane used to squeeze rather than reflow: the mod filter box came
+/// down to three characters and "Install folder" wrapped in its button, the
+/// last tab was cut at the pane's edge, and the Data tab's names wrapped and
+/// ran into the next column.
+#[test]
+fn narrow_panes_reflow_instead_of_squeezing() {
+    let _look = crate::test_support::look_lock();
+    let (mut app, _root) = crate::test_support::data_app(&[("textures/sky.dds", "dds")], &[]);
+    app.window = SIZE;
+    let mut renderer = renderer();
+    let label = |drawn: &[(String, Rectangle)], s: &str| {
+        drawn
+            .iter()
+            .find(|(l, _)| l == s)
+            .unwrap_or_else(|| panic!("no {s}: {drawn:?}"))
+            .1
+    };
+    let install = t("view_install_folder");
+
+    // Wide mod list: everything on the filter's line.
+    app.split = 0.75;
+    let drawn = positions(crate::view(&app), &mut renderer);
+    let filter = drawn
+        .inputs
+        .iter()
+        .find(|b| b.x < SIZE.width * app.split)
+        .copied()
+        .unwrap();
+    let folder = label(&drawn.labels, install);
+    assert!(
+        (folder.center_y() - filter.center_y()).abs() < 2.0,
+        "{folder:?} {filter:?}"
+    );
+
+    // Narrow mod list: the add buttons go below, and the box keeps its width.
+    app.split = 0.3;
+    let drawn = positions(crate::view(&app), &mut renderer);
+    let filter = drawn
+        .inputs
+        .iter()
+        .find(|b| b.x < SIZE.width * app.split)
+        .copied()
+        .unwrap();
+    let folder = label(&drawn.labels, install);
+    assert!(
+        filter.width + 0.5 >= crate::theme::scaled(150.0),
+        "{filter:?}"
+    );
+    assert!(
+        folder.y >= filter.y + filter.height,
+        "{folder:?} under {filter:?}"
+    );
+    assert!(
+        folder.width + 0.5 >= crate::theme::text_width(install, sz(12)),
+        "Install folder wrapped: {folder:?}"
+    );
+
+    // Narrow right pane: the tabs wrap, Diagnostics is whole, the Data
+    // columns stay on one line and Modified gives way.
+    app.split = 0.75;
+    app.tab = Tab::Data;
+    let drawn = positions(crate::view(&app), &mut renderer).labels;
+    let diag = drawn
+        .iter()
+        .find(|(l, _)| l.starts_with(t("diag_tab")))
+        .unwrap_or_else(|| panic!("no Diagnostics tab: {drawn:?}"))
+        .clone();
+    assert!(
+        diag.1.width + 0.5 >= crate::theme::text_width(&diag.0, sz(12)),
+        "{diag:?} is squeezed"
+    );
+    assert!(diag.1.x + diag.1.width <= SIZE.width, "{diag:?} is cut");
+    let one_line = crate::theme::text_height("Provided by", sz(11), f32::INFINITY);
+    let provided = label(&drawn, t("data_provided_by"));
+    assert!(provided.height <= one_line + 0.5, "{provided:?} wraps");
+    assert!(
+        !drawn.iter().any(|(l, _)| l == t("col_modified")),
+        "Modified kept in a narrow pane"
+    );
 }

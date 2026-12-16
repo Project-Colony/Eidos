@@ -667,6 +667,15 @@ pub(crate) fn new(launch_command: Vec<String>) -> (App, Task<Message>) {
     (app, startup)
 }
 
+/// The kind of the instance being opened, from its own manifest. `app.kind` is
+/// the wizard's choice, and reopening an existing instance never passes the
+/// wizard: left alone it kept the welcome screen's Global, and the status bar
+/// called every reopened portable instance global. `fallback` covers a manifest
+/// that cannot be read.
+pub(crate) fn opened_kind(inst: &Instance, fallback: InstanceKind) -> InstanceKind {
+    inst.read_manifest().map_or(fallback, |m| m.kind)
+}
+
 /// Open the instance a starting window restores: the last-used one,
 /// `EIDOS_INSTANCE`, or the one a store opened.
 pub(crate) fn open_existing(app: &mut App, i: usize, inst: Instance) {
@@ -677,6 +686,7 @@ pub(crate) fn open_existing(app: &mut App, i: usize, inst: Instance) {
     let _ = inst.ensure_profiles();
     remember_open(&inst, id);
     app.selected = Some(i);
+    app.kind = opened_kind(&inst, app.kind);
     app.created = Some(inst);
     // Through `reload_mods`, which also records what `modlist.txt` held: a
     // window Steam opened is exactly the one most likely to sit next to

@@ -395,7 +395,8 @@ pub(crate) fn plugins_panel<'a>(app: &App) -> Element<'a, Message> {
             text(t("plugins_col_pin"))
                 .size(sz(11))
                 .width(Length::Fixed(scaled(26.0))),
-        );
+        )
+        .padding(scrollbar_gutter());
 
     // Base-game masters are implicit/always-on; show them as forced, not togglable.
     let spec = selected_game(app).and_then(|g| GameSpec::for_id(g.def.id));
@@ -406,7 +407,7 @@ pub(crate) fn plugins_panel<'a>(app: &App) -> Element<'a, Message> {
     let masters = selected_plugin_masters(app);
     // No spacing: the insertion strips are the spacing, exactly as in the mod
     // list, so the layout does not shift the instant a drag begins.
-    let mut rows = Column::new();
+    let mut rows = Column::new().padding(scrollbar_gutter());
     // One entry per drawn row, feeding the strip over the scrollbar: a highlight
     // is useless if the plugin it marks is forty rows out of sight.
     let mut marks: Vec<Option<Color>> = Vec::new();

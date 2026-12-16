@@ -42,6 +42,27 @@ pub(crate) fn text_height(content: &str, size: f32, width: f32) -> f32 {
     .height
 }
 
+/// The width [`text`] of `content` takes at `size` on one line, in the active
+/// UI font. For a column that must hold a label whose length depends on the
+/// language and the font (OpenDyslexic is much wider), where a constant is
+/// right for one of them at most.
+pub(crate) fn text_width(content: &str, size: f32) -> f32 {
+    use iced::advanced::text::{self, Paragraph as _};
+    <iced::Renderer as text::Renderer>::Paragraph::with_text(text::Text {
+        content,
+        bounds: iced::Size::new(f32::INFINITY, f32::INFINITY),
+        size: size.into(),
+        line_height: text::LineHeight::default(),
+        font: colony_ui::ui_font(),
+        align_x: text::Alignment::Default,
+        align_y: iced::alignment::Vertical::Top,
+        shaping: text::Shaping::default(),
+        wrapping: text::Wrapping::None,
+    })
+    .min_bounds()
+    .width
+}
+
 /// A fixed width or height that holds text, grown and shrunk with the text
 /// size (Appearance and Accessibility multiply, 0.7225x to 1.68x) so a column
 /// or a row keeps fitting what it holds.
