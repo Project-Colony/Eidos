@@ -2412,10 +2412,11 @@ fn the_french_bisect_actions_fit_the_stage_area() {
 }
 
 /// A finished download can show four buttons at once - Nexus, Unhide, Reinstall
-/// and an armed Delete - and every one of them must be inside the row, in each
-/// language, at each text size and in the dyslexia-friendly font. The column was
-/// a 128 px constant from when a row had two buttons: Install was cut in half and
-/// Delete was off the edge of the pane.
+/// and an armed Delete - and every one of them must be whole, in each language,
+/// at each text size and in the dyslexia-friendly font, with the name still
+/// readable. The column was a 128 px constant from when a row had two buttons:
+/// Install was cut in half and Delete was off the edge of the pane. Measured at
+/// the window's real size: the pane is about 480 px at the default split.
 #[test]
 fn every_download_action_fits_its_row_in_every_language_and_text_size() {
     use colony_ui::i18n::Locale;
@@ -2437,71 +2438,71 @@ fn every_download_action_fits_its_row_in_every_language_and_text_size() {
     app.dl_show_hidden = true;
     crate::load_downloads(&mut app);
     app.confirm_delete_download = Some(file.into());
+    app.screen = Screen::Main;
+    app.tab = Tab::Downloads;
+    app.window = SIZE;
     let mut renderer = renderer();
-    const PANE: f32 = 1200.0;
-    for locale in [Locale::En, Locale::Fr] {
-        let wanted = [
-            "Nexus".to_string(),
-            crate::i18n::t_in(locale, "info_unhide").to_string(),
-            crate::i18n::t_in(locale, "dl_reinstall").to_string(),
-            crate::i18n::t_in(locale, "common_confirm").to_string(),
-        ];
-        for (font, text) in [
-            (FontSize::Default, TextSize::Default),
-            (FontSize::Small, TextSize::Small),
-            (FontSize::Large, TextSize::XLarge),
-        ] {
-            for dyslexia in [false, true] {
-                let mut look = crate::preferences::UiPreferences::default();
-                look.standard.font_size = font;
-                look.standard.text_size_a11y = text;
-                look.standard.apply();
-                colony_ui::set_dyslexia_font(dyslexia);
-                let panel = crate::i18n::with_locale(locale, || {
-                    container(crate::modinfo::downloads_panel(&app))
-                        .width(PANE)
-                        .into()
-                });
-                let drawn = positions(panel, &mut renderer).labels;
-                colony_ui::set_dyslexia_font(false);
-                let at = |label: &str| {
-                    drawn
-                        .iter()
-                        .find(|(s, _)| s == label)
-                        .unwrap_or_else(|| {
-                            panic!("{locale:?} {font:?} {text:?}: no {label}: {drawn:?}")
-                        })
-                        .1
-                };
-                let boxes: Vec<_> = wanted.iter().map(|l| at(l)).collect();
-                colony_ui::set_dyslexia_font(dyslexia);
-                for (label, b) in wanted.iter().zip(&boxes) {
-                    // Squeezed, iced narrows the button rather than letting it
-                    // out of the row, so the label's own width is the tell.
-                    let natural = crate::theme::text_width(label, sz(11));
-                    assert!(
-                        b.width + 0.5 >= natural,
-                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {label} drawn {} wide, needs {natural}",
-                        b.width
-                    );
-                    assert!(
-                        b.x + b.width <= PANE + 0.5,
-                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {label} ends at {} past the pane's {PANE}",
-                        b.x + b.width
-                    );
-                }
-                colony_ui::set_dyslexia_font(false);
-                // One line each, side by side and in order: a label squeezed by
-                // its neighbour wraps, or is pushed onto the next one.
-                for pair in boxes.windows(2) {
-                    assert!(
-                        pair[0].x + pair[0].width <= pair[1].x + 0.5,
-                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {pair:?} overlap"
-                    );
-                    assert!(
-                        (pair[0].center_y() - pair[1].center_y()).abs() < 1.0,
-                        "{locale:?} {font:?} {text:?} dyslexia={dyslexia}: {pair:?} are not on one line"
-                    );
+    // The default split, then a wide downloads pane.
+    for split in [0.6, 0.2] {
+        app.split = split;
+        for locale in [Locale::En, Locale::Fr] {
+            let wanted = [
+                "Nexus".to_string(),
+                crate::i18n::t_in(locale, "info_unhide").to_string(),
+                crate::i18n::t_in(locale, "dl_reinstall").to_string(),
+                crate::i18n::t_in(locale, "common_confirm").to_string(),
+            ];
+            for (font, text) in [
+                (FontSize::Default, TextSize::Default),
+                (FontSize::Small, TextSize::Small),
+                (FontSize::Large, TextSize::XLarge),
+            ] {
+                for dyslexia in [false, true] {
+                    let mut look = crate::preferences::UiPreferences::default();
+                    look.standard.font_size = font;
+                    look.standard.text_size_a11y = text;
+                    look.standard.apply();
+                    colony_ui::set_dyslexia_font(dyslexia);
+                    let case =
+                        format!("split {split} {locale:?} {font:?} {text:?} dyslexia={dyslexia}");
+                    let drawn = crate::i18n::with_locale(locale, || {
+                        positions(crate::view(&app), &mut renderer).labels
+                    });
+                    let at = |label: &str| {
+                        drawn
+                            .iter()
+                            .rfind(|(s, _)| s == label)
+                            .unwrap_or_else(|| panic!("{case}: no {label}: {drawn:?}"))
+                            .1
+                    };
+                    // Squeezed, iced narrows a widget rather than letting it out
+                    // of the row, so each label's own width is the tell.
+                    let whole = |label: &str, size: f32| {
+                        let b = at(label);
+                        let natural = crate::theme::text_width(label, size);
+                        assert!(
+                            b.width + 0.5 >= natural && b.x + b.width <= SIZE.width + 0.5,
+                            "{case}: {label} drawn {b:?}, needs {natural} wide"
+                        );
+                        b
+                    };
+                    let name = whole("SkyUI", sz(12));
+                    let boxes: Vec<_> = wanted.iter().map(|l| whole(l, sz(11))).collect();
+                    // In order: beside the previous one, or starting a line of
+                    // its own below it when they cannot all fit one line.
+                    for pair in boxes.windows(2) {
+                        let beside = pair[0].x + pair[0].width <= pair[1].x + 0.5
+                            && (pair[0].center_y() - pair[1].center_y()).abs() < 1.0;
+                        let below = pair[1].y >= pair[0].y + pair[0].height;
+                        assert!(beside || below, "{case}: {pair:?} overlap");
+                    }
+                    // At the default size the buttons go under the name in the
+                    // default split and beside it in a wide pane.
+                    if font == FontSize::Default && !dyslexia {
+                        let inline = (boxes[0].center_y() - name.center_y()).abs() < 1.0;
+                        assert_eq!(inline, split < 0.5, "{case}: buttons inline = {inline}");
+                    }
+                    colony_ui::set_dyslexia_font(false);
                 }
             }
         }

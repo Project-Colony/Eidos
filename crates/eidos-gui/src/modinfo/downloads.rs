@@ -100,6 +100,20 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
     };
     let dir = inst.downloads_dir();
     let actions_w = dl_actions_w();
+    // The pane's inner width: its share of the window, less frame and padding.
+    // When the buttons would leave the name less than a readable width - which
+    // is the default split at 1280 px - they go on a line of their own under
+    // it, rather than squeezing the name to nothing or themselves out of the row.
+    let pane = app.window.width * (1.0 - app.split) - 30.0;
+    let columns = scaled(DL_C_VERSION + DL_C_SIZE + DL_C_STATUS) + actions_w + 4.0 * 8.0;
+    let actions_inline = pane - columns >= scaled(140.0);
+    // Under the name, a progress cell takes the width it would have had, or the
+    // pane's if that is less.
+    let cell_w = if actions_inline {
+        actions_w
+    } else {
+        actions_w.min(pane - 8.0).max(0.0)
+    };
 
     let header = Row::new()
         .spacing(8)
@@ -200,8 +214,14 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             text(t("prereq_status"))
                 .size(sz(11))
                 .width(Length::Fixed(scaled(DL_C_STATUS))),
-        )
-        .push(Space::new().width(Length::Fixed(actions_w)));
+        );
+    // Only beside inline buttons: an empty cell would still cost a gap, and the
+    // headings would sit 8 px left of their columns.
+    let col_header = if actions_inline {
+        col_header.push(Space::new().width(Length::Fixed(actions_w)))
+    } else {
+        col_header
+    };
 
     let mut rows = Column::new().spacing(2);
     if app.downloads.is_empty() {
@@ -210,7 +230,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
     for (i, row) in app.downloads.iter().enumerate() {
         let armed = app.confirm_delete_download.as_deref() == Some(row.name.as_str());
         let identifying = app.identifying_download.as_deref() == Some(row.name.as_str());
-        // Two action buttons: Install (re-run the installer) and Delete.
+        // Install (re-run the installer) stays on an installed archive.
         // MO2 keeps Install available on an already-installed archive
         // (downloadlistview.cpp:230, `state >= STATE_READY`) because re-running a
         // FOMOD with different answers is a real thing to want. What it does NOT
@@ -226,7 +246,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
         );
         let installed = row.state == DownloadState::Installed;
         // Nothing can be installed out of a partial file, so while one is
-        // arriving the action column carries the progress instead of two buttons
+        // arriving the action column carries the progress instead of buttons
         // that would either lie or refuse. It is also the widest column, which is
         // what a bar wants.
         let actions: Element<'a, Message> = if arriving {
@@ -267,7 +287,7 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             let cell = Row::new()
                 .spacing(5)
                 .align_y(iced::Alignment::Center)
-                .width(Length::Fixed(actions_w))
+                .width(Length::Fixed(cell_w))
                 .height(Length::Fixed(scaled(DL_ACTION_H)));
             // A live transfer offers nothing: there is nothing to do but wait,
             // and Install on a partial file would be a lie. A STALLED one has to
@@ -363,11 +383,12 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             } else {
                 button::secondary
             });
-            let mut actions = Row::new()
-                .spacing(4)
-                .align_y(iced::Alignment::Center)
-                .width(Length::Fixed(actions_w))
-                .height(Length::Fixed(scaled(DL_ACTION_H)));
+            let mut actions = Row::new().spacing(4).align_y(iced::Alignment::Center);
+            if actions_inline {
+                actions = actions
+                    .width(Length::Fixed(actions_w))
+                    .height(Length::Fixed(scaled(DL_ACTION_H)));
+            }
             // An archive with no sidecar has no mod id, so no version, no update
             // check and no Nexus page - and every archive copied in by hand
             // arrives that way. Nexus can identify it from its MD5, which is the
@@ -415,11 +436,19 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
             .padding(4)
             .style(button::text)
             .on_press(Message::HideDownload(row.name.clone()));
-            actions.push(hide).push(install).push(del).into()
+            let actions = actions.push(hide).push(install).push(del);
+            // Under the name the buttons may still not fit one line of the pane
+            // (large text, the dyslexia-friendly font, a long language): there
+            // they wrap rather than squeeze.
+            if actions_inline {
+                actions.into()
+            } else {
+                actions.wrap().vertical_spacing(4).into()
+            }
         };
         // Prefer the friendly Nexus mod name when present, else the file name.
         let display = row.mod_name.clone().unwrap_or_else(|| row.name.clone());
-        let r = Row::new()
+        let line = Row::new()
             .spacing(8)
             .align_y(iced::Alignment::Center)
             .push(text(display).size(sz(12)).width(Length::Fill))
@@ -447,8 +476,20 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
                     .style(move |t: &Theme| iced::widget::text::Style {
                         color: download_state_color(st, t),
                     })
-            })
-            .push(actions);
+            });
+        let r: Element<'a, Message> = if actions_inline {
+            line.push(actions).into()
+        } else {
+            Column::new()
+                .spacing(2)
+                .push(line)
+                .push(
+                    Row::new()
+                        .push(Space::new().width(Length::Fill))
+                        .push(actions),
+                )
+                .into()
+        };
         // Pressing the row arms a drag onto the mod list, so a download can be
         // installed AT a priority instead of always landing at the end. The
         // Install / Delete buttons swallow their own presses, exactly as the mod
