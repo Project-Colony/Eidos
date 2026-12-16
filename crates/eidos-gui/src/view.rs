@@ -1245,46 +1245,49 @@ pub(crate) fn mod_row<'a>(
     let mut flag_cell = Some(flag_cell);
     for col in columns {
         let w = Length::Fixed(col.width());
+        // One line, cut at the column's edge. A row has a fixed height, so a
+        // value that wrapped ("Models & Textures", "Weather & Lighting") drew its
+        // second line over the row below.
+        let cell = |s: String, size: f32| {
+            container(
+                text(s)
+                    .size(size)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            )
+            .width(w)
+            .clip(true)
+        };
         row = match col {
-            ModColumn::Category => row.push(
-                text(if m.unmanaged {
+            ModColumn::Category => row.push(cell(
+                if m.unmanaged {
                     t("view_game_content").to_string()
                 } else {
                     category.clone()
-                })
-                .size(sz(11))
-                .width(w),
-            ),
-            ModColumn::Content => row.push(text(content.clone()).size(sz(10)).width(w)),
-            ModColumn::Version => row.push(text(version.clone()).size(sz(11)).width(w)),
-            ModColumn::Author => row.push(
-                text(meta.and_then(|r| r.author.clone()).unwrap_or_default())
-                    .size(sz(11))
-                    .width(w),
-            ),
-            ModColumn::Installed => row.push(
-                text(
-                    meta.and_then(|r| r.installed_at)
-                        .map(fmt_day)
-                        .unwrap_or_default(),
-                )
-                .size(sz(11))
-                .width(w),
-            ),
-            ModColumn::ModId => row.push(
-                text(
-                    meta.and_then(|r| r.mod_id)
-                        .map(|n| n.to_string())
-                        .unwrap_or_default(),
-                )
-                .size(sz(11))
-                .width(w),
-            ),
-            ModColumn::Game => row.push(
-                text(meta.and_then(|r| r.game_name.clone()).unwrap_or_default())
-                    .size(sz(11))
-                    .width(w),
-            ),
+                },
+                sz(11),
+            )),
+            ModColumn::Content => row.push(cell(content.clone(), sz(10))),
+            ModColumn::Version => row.push(cell(version.clone(), sz(11))),
+            ModColumn::Author => row.push(cell(
+                meta.and_then(|r| r.author.clone()).unwrap_or_default(),
+                sz(11),
+            )),
+            ModColumn::Installed => row.push(cell(
+                meta.and_then(|r| r.installed_at)
+                    .map(fmt_day)
+                    .unwrap_or_default(),
+                sz(11),
+            )),
+            ModColumn::ModId => row.push(cell(
+                meta.and_then(|r| r.mod_id)
+                    .map(|n| n.to_string())
+                    .unwrap_or_default(),
+                sz(11),
+            )),
+            ModColumn::Game => row.push(cell(
+                meta.and_then(|r| r.game_name.clone()).unwrap_or_default(),
+                sz(11),
+            )),
             // Taken rather than cloned: the flags cell is built once above and
             // there is exactly one of it.
             ModColumn::Flags => match flag_cell.take() {
@@ -1509,7 +1512,37 @@ pub(crate) fn modlist_pane<'a>(app: &App) -> Element<'a, Message> {
         .cloned();
 
     // MO2's mod-list filter box + a category dropdown + a button to drop a separator.
-    let search = Row::new()
+    //
+    // The box takes what the five controls after it leave. In a narrow pane that
+    // was a few characters, and "Install folder" wrapped inside its button; so
+    // when they would leave it less than a usable width, the three that add
+    // something move to a line of their own. Measured, because the labels'
+    // width depends on the language and the font.
+    let adders = [
+        t("view_add_separator"),
+        t("view_add_empty_mod"),
+        t("view_install_folder"),
+    ];
+    let controls = choices
+        .iter()
+        .map(|c| text_width(&c.label, sz(12)))
+        .fold(0.0, f32::max)
+        // The pick list's padding, then its arrow and the gap before it.
+        + 2.0 * 5.0
+        + sz(12)
+        + 8.0
+        + text_width(&filter_button_label(app), sz(12))
+        + 2.0 * 5.0
+        + adders
+            .iter()
+            .map(|l| text_width(l, sz(12)) + 2.0 * 6.0)
+            .sum::<f32>()
+        + 5.0 * 6.0;
+    // The pane's inner width: its share of the window, less the frame and
+    // the padding around the list.
+    let pane = app.window.width * app.split - 30.0;
+    let one_line = pane - controls >= scaled(150.0);
+    let mut search = Row::new()
         .spacing(6)
         .push(
             text_input(t("view_filter_placeholder"), &app.search)
@@ -1525,13 +1558,28 @@ pub(crate) fn modlist_pane<'a>(app: &App) -> Element<'a, Message> {
             .text_size(sz(12))
             .padding(5),
         )
-        .push(filter_button(app))
-        .push(tool_btn(t("view_add_separator"), Message::AddSeparator(0)))
-        .push(tool_btn(t("view_add_empty_mod"), Message::CreateEmptyMod))
-        .push(tool_btn(
-            t("view_install_folder"),
-            Message::InstallFromFolder,
-        ));
+        .push(filter_button(app));
+    let mut adders_row = Row::new().spacing(6);
+    for (label, msg) in adders.into_iter().zip([
+        Message::AddSeparator(0),
+        Message::CreateEmptyMod,
+        Message::InstallFromFolder,
+    ]) {
+        if one_line {
+            search = search.push(tool_btn(label, msg));
+        } else {
+            adders_row = adders_row.push(tool_btn(label, msg));
+        }
+    }
+    let search: Element<'a, Message> = if one_line {
+        search.into()
+    } else {
+        Column::new()
+            .spacing(6)
+            .push(search)
+            .push(adders_row)
+            .into()
+    };
 
     // A heading that can be clicked to sort by it. The arrow says which way, and
     // its absence says "load order", which is the state that matters most: it is
@@ -2215,17 +2263,20 @@ fn send_to_plugin_priority<'a>(app: &App, i: usize) -> Element<'a, Message> {
     }
 }
 
+/// The Filters button's label: the count of criteria narrowing the list, if any.
+pub(crate) fn filter_button_label(app: &App) -> String {
+    match app.filters.active_count() {
+        0 => t("view_filters").to_string(),
+        n => tf("view_filters_n", &[("n", &n)]),
+    }
+}
+
 /// The Filters button, badged with how many criteria are currently narrowing
 /// the list - so a list that looks short always says why.
 pub(crate) fn filter_button<'a>(app: &App) -> Element<'a, Message> {
     let n = app.filters.active_count();
-    let label = if n > 0 {
-        tf("view_filters_n", &[("n", &n)])
-    } else {
-        t("view_filters").to_string()
-    };
     container(
-        button(text(label).size(sz(12)))
+        button(text(filter_button_label(app)).size(sz(12)))
             .padding(5)
             .on_press(Message::ToggleFilterPane)
             .style(if n > 0 { button::primary } else { button::text }),

@@ -99,6 +99,18 @@ pub(crate) fn scroll_marks<'a>(tints: &[Option<Color>]) -> Element<'a, Message> 
 /// something that is meant to be a hint.
 pub(crate) const SCROLL_MARKS_W: f32 = 10.0;
 
+/// Right padding for a list whose last column would sit under the scrollbar,
+/// and for that list's header, so the two stay aligned. iced draws the
+/// scrollbar OVER the content's right edge; the Plugins tab's Pin column was
+/// under it. Reserved whether or not the list scrolls, so the columns do not
+/// move the moment it starts to.
+pub(crate) fn scrollbar_gutter() -> iced::Padding {
+    iced::Padding {
+        right: SCROLL_MARKS_W + 2.0,
+        ..iced::Padding::ZERO
+    }
+}
+
 /// Place a floating card with one corner at `at`, growing away from the nearest
 /// window edge.
 ///

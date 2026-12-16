@@ -416,6 +416,7 @@ pub(crate) fn archive_member_rows<'a>(
     }
     let header = Row::new()
         .spacing(6)
+        .align_y(iced::Alignment::Center)
         .push(
             text(tf(
                 "archc_heading",
@@ -423,12 +424,16 @@ pub(crate) fn archive_member_rows<'a>(
             ))
             .size(sz(12)),
         )
+        // Sized like the rest of the section. Left at iced's default text size
+        // they were the largest text in the mod information dialog.
         .push(
-            button(text(t("archc_previous")))
+            button(text(t("archc_previous")).size(sz(11)))
+                .padding(4)
                 .on_press_maybe(page.checked_sub(1).map(Message::ArchivePage)),
         )
         .push(
-            button(text(t("wizard_next")))
+            button(text(t("wizard_next")).size(sz(11)))
+                .padding(4)
                 .on_press_maybe((page + 1 < pages).then_some(Message::ArchivePage(page + 1))),
         );
     Column::new()
@@ -436,7 +441,9 @@ pub(crate) fn archive_member_rows<'a>(
         .push(header)
         .push(
             text_input(t("archc_filter"), &app.archive_filter)
-                .on_input(Message::ArchiveFilterChanged),
+                .on_input(Message::ArchiveFilterChanged)
+                .padding(4)
+                .size(sz(11)),
         )
         .push(scrollable(rows).height(Length::Fill))
         .into()

@@ -36,6 +36,32 @@ fn source_selection_rechecks_the_known_instances_current_manifest() {
 }
 
 #[test]
+fn reopening_an_instance_takes_its_kind_from_its_manifest() {
+    let root = temp_portable("skyrimse");
+    let inst = Instance::portable(root.clone());
+    let mut app = app_for_game("skyrimse");
+    app.known = vec![KnownInstance {
+        label: "portable".into(),
+        inst: inst.clone(),
+        game_index: 0,
+        portable: true,
+    }];
+    // The welcome screen's default, which the status bar used to show for
+    // every reopened instance.
+    assert_eq!(app.kind, InstanceKind::Global);
+    let _ = update_inner(&mut app, Message::OpenKnown(0));
+    assert!(app.created.is_some());
+    assert_eq!(app.kind, InstanceKind::Portable);
+
+    // The start-up path (last-used instance, EIDOS_INSTANCE, a store launch)
+    // never goes through the welcome screen either.
+    let mut app = app_for_game("skyrimse");
+    crate::state::open_existing(&mut app, 0, inst);
+    assert_eq!(app.kind, InstanceKind::Portable);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn extension_picker_rejects_stale_requests_targets_and_views_before_starting_a_helper() {
     let (mut app, root) = data_app(&[], &[]);
     let path = root.join("example.txt");

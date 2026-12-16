@@ -42,6 +42,44 @@ pub(crate) fn text_height(content: &str, size: f32, width: f32) -> f32 {
     .height
 }
 
+/// The width [`text`] of `content` takes at `size` on one line, in the active
+/// UI font. For a column that must hold a label whose length depends on the
+/// language and the font (OpenDyslexic is much wider), where a constant is
+/// right for one of them at most.
+///
+/// Remembered per label, size and font: the mod list asks on every rebuild of
+/// the window, which is every message (60 a second while anything animates), and
+/// shaping is a buffer allocation under the font system's lock. The labels are
+/// the window's own strings and the user's category names, so the table stays
+/// small.
+pub(crate) fn text_width(content: &str, size: f32) -> f32 {
+    use iced::advanced::text::{self, Paragraph as _};
+    thread_local! {
+        static WIDTHS: std::cell::RefCell<std::collections::HashMap<(String, u32, iced::Font), f32>> =
+            Default::default();
+    }
+    let font = colony_ui::ui_font();
+    let key = (content.to_string(), size.to_bits(), font);
+    if let Some(w) = WIDTHS.with(|m| m.borrow().get(&key).copied()) {
+        return w;
+    }
+    let w = <iced::Renderer as text::Renderer>::Paragraph::with_text(text::Text {
+        content,
+        bounds: iced::Size::new(f32::INFINITY, f32::INFINITY),
+        size: size.into(),
+        line_height: text::LineHeight::default(),
+        font,
+        align_x: text::Alignment::Default,
+        align_y: iced::alignment::Vertical::Top,
+        shaping: text::Shaping::default(),
+        wrapping: text::Wrapping::None,
+    })
+    .min_bounds()
+    .width;
+    WIDTHS.with(|m| m.borrow_mut().insert(key, w));
+    w
+}
+
 /// A fixed width or height that holds text, grown and shrunk with the text
 /// size (Appearance and Accessibility multiply, 0.7225x to 1.68x) so a column
 /// or a row keeps fitting what it holds.

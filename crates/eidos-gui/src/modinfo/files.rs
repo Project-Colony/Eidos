@@ -20,6 +20,24 @@ pub(crate) fn data_panel<'a>(app: &App) -> Element<'a, Message> {
     // and spacing that do not scale. `sz(10)` rounds, so the tightest text size is
     // Small (0.85, size 9): 29 x 5.4 + 49 = 205.6 px, 242 before scaling.
     const C_ACTION: f32 = 244.0;
+    // The pane's inner width: its share of the window, less frame and padding.
+    // When the fixed columns would leave Name and Provided by less than this
+    // between them, Modified goes: it is the one a narrow pane can spare, and
+    // without it the two names were a few letters each.
+    let pane = app.window.width * (1.0 - app.split) - 30.0;
+    let fixed = scaled(C_SIZE + C_DATE + C_ACTION) + 4.0 * 6.0;
+    let show_date = pane - fixed >= scaled(240.0);
+    // One line, cut at the column's edge: wrapped, a long mod name made its row
+    // several lines tall, and the header's "Provided by" ran over "Size".
+    let one_line = |s: String, size: f32, w: Length| {
+        container(
+            text(s)
+                .size(size)
+                .wrapping(iced::widget::text::Wrapping::None),
+        )
+        .width(w)
+        .clip(true)
+    };
 
     let controls = Row::new()
         .spacing(6)
@@ -45,29 +63,31 @@ pub(crate) fn data_panel<'a>(app: &App) -> Element<'a, Message> {
         .push(tool_btn(t("data_collapse_all"), Message::DataCollapseAll))
         .push(tool_btn(t("data_save_tree"), Message::DataSaveTree));
 
-    let header = Row::new()
+    let mut header = Row::new()
         .spacing(6)
-        .push(
-            text(t("info_name"))
-                .size(sz(11))
-                .width(Length::FillPortion(3)),
-        )
-        .push(
-            text(t("data_provided_by"))
-                .size(sz(11))
-                .width(Length::FillPortion(2)),
-        )
-        .push(
-            text(t("col_size"))
-                .size(sz(11))
-                .width(Length::Fixed(scaled(C_SIZE))),
-        )
-        .push(
-            text(t("col_modified"))
-                .size(sz(11))
-                .width(Length::Fixed(scaled(C_DATE))),
-        )
-        .push(text("").size(sz(11)).width(Length::Fixed(scaled(C_ACTION))));
+        .push(one_line(
+            t("info_name").to_string(),
+            sz(11),
+            Length::FillPortion(3),
+        ))
+        .push(one_line(
+            t("data_provided_by").to_string(),
+            sz(11),
+            Length::FillPortion(2),
+        ))
+        .push(one_line(
+            t("col_size").to_string(),
+            sz(11),
+            Length::Fixed(scaled(C_SIZE)),
+        ));
+    if show_date {
+        header = header.push(one_line(
+            t("col_modified").to_string(),
+            sz(11),
+            Length::Fixed(scaled(C_DATE)),
+        ));
+    }
+    let header = header.push(text("").size(sz(11)).width(Length::Fixed(scaled(C_ACTION))));
 
     // No spacing: the insertion strips below provide the separation, and they
     // must be part of the flow so the layout is identical with and without a drag.
@@ -110,6 +130,7 @@ pub(crate) fn data_panel<'a>(app: &App) -> Element<'a, Message> {
         let label: Element<'a, Message> = if r.row.conflicted {
             let lbl = text(format!("{} *", r.row.name))
                 .size(sz(12))
+                .wrapping(iced::widget::text::Wrapping::None)
                 .color(conflict_wins_fg());
             tooltip(
                 lbl,
@@ -120,7 +141,10 @@ pub(crate) fn data_panel<'a>(app: &App) -> Element<'a, Message> {
             )
             .into()
         } else {
-            text(r.row.name.clone()).size(sz(12)).into()
+            text(r.row.name.clone())
+                .size(sz(12))
+                .wrapping(iced::widget::text::Wrapping::None)
+                .into()
         };
         let name = Row::new()
             .spacing(2)
@@ -178,27 +202,29 @@ pub(crate) fn data_panel<'a>(app: &App) -> Element<'a, Message> {
             );
         }
 
-        let row = Row::new()
+        let mut row = Row::new()
             .spacing(6)
             .align_y(iced::Alignment::Center)
-            .push(container(name).width(Length::FillPortion(3)))
-            .push(
-                text(r.row.source.clone())
-                    .size(sz(12))
-                    .width(Length::FillPortion(2)),
-            )
+            .push(container(name).width(Length::FillPortion(3)).clip(true))
+            .push(one_line(
+                r.row.source.clone(),
+                sz(12),
+                Length::FillPortion(2),
+            ))
             .push(
                 text(r.row.size.map(format_size).unwrap_or_default())
                     .size(sz(11))
                     .width(Length::Fixed(scaled(C_SIZE)))
                     .align_x(iced::alignment::Horizontal::Right),
-            )
-            .push(
+            );
+        if show_date {
+            row = row.push(
                 text(r.row.mtime.map(format_when).unwrap_or_default())
                     .size(sz(11))
                     .width(Length::Fixed(scaled(C_DATE))),
-            )
-            .push(container(action).width(Length::Fixed(scaled(C_ACTION))));
+            );
+        }
+        let row = row.push(container(action).width(Length::Fixed(scaled(C_ACTION))));
         list = list.push(striped(row.into(), idx % 2 == 0));
     }
     if truncated {
