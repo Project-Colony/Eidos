@@ -485,7 +485,14 @@ pub(crate) fn downloads_panel<'a>(app: &App) -> Element<'a, Message> {
                 .push(line)
                 .push(
                     Row::new()
-                        .push(Space::new().width(Length::Fill))
+                        // The cell's height as a floor, so the row does not
+                        // change height when its progress bar becomes buttons;
+                        // buttons that wrap still make it taller.
+                        .push(
+                            Space::new()
+                                .width(Length::Fill)
+                                .height(Length::Fixed(scaled(DL_ACTION_H))),
+                        )
                         .push(actions),
                 )
                 .into()
