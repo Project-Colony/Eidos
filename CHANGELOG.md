@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.24.2](https://github.com/Project-Colony/Eidos/compare/v1.24.1...v1.24.2) (2026-12-16)
+
+
+### Fixes
+
+* **deps:** bump the cargo-minor group with 16 updates ([#153](https://github.com/Project-Colony/Eidos/issues/153)) ([9b57273](https://github.com/Project-Colony/Eidos/commit/9b5727395c7105aadaf5133c60d609d1f9c133da))
+* **deps:** bump the cargo-minor group with 8 updates ([#151](https://github.com/Project-Colony/Eidos/issues/151)) ([22a8c05](https://github.com/Project-Colony/Eidos/commit/22a8c05219dd80f8c28168abca6dc2de15d636c1))
+* **gui:** stop clipping download buttons and plugin pins, and reflow narrow panes ([#154](https://github.com/Project-Colony/Eidos/issues/154)) ([dad4a18](https://github.com/Project-Colony/Eidos/commit/dad4a18b3ed6c1d2a5e609d5ac953d23a6432650))
+
+
+### Documentation
+
+* redesign the README with screenshots, a launch diagram and its 15 translations ([#155](https://github.com/Project-Colony/Eidos/issues/155)) ([51e9b4c](https://github.com/Project-Colony/Eidos/commit/51e9b4c14e33133e676b0baec699b3942f485206))
+
 ## [1.24.1](https://github.com/Project-Colony/Eidos/compare/v1.24.0...v1.24.1) (2026-11-24)
 
 
