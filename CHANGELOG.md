@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.24.3](https://github.com/Project-Colony/Eidos/compare/v1.24.2...v1.24.3) (2026-12-18)
+
+
+### Fixes
+
+* **deps:** bump moxcms from 0.8.1 to 0.8.2 ([#159](https://github.com/Project-Colony/Eidos/issues/159)) ([65e53df](https://github.com/Project-Colony/Eidos/commit/65e53dfbf1bf7b3506f047b439aa987ff620a24a))
+* **deps:** bump the cargo-minor group with 25 updates ([#157](https://github.com/Project-Colony/Eidos/issues/157)) ([b60c5a7](https://github.com/Project-Colony/Eidos/commit/b60c5a70f9690409cf97458ab41bc604c805c811))
+
 ## [1.24.2](https://github.com/Project-Colony/Eidos/compare/v1.24.1...v1.24.2) (2026-12-16)
 
 
