@@ -1573,7 +1573,8 @@ impl Nexus {
                     && have > 0
                     && v.total.is_none_or(|total| have < total)
             });
-        let mut req = self.agent.get(url);
+        let request = request_uri(url);
+        let mut req = self.agent.get(request.as_str());
         if let Some(identity) = &saved {
             req = req
                 .header("Range", format!("bytes={have}-"))
@@ -1588,7 +1589,11 @@ impl Nexus {
         }) {
             // Never splice an unvalidated response onto a previous object's bytes.
             saved = None;
-            resp = self.agent.get(url).call().map_err(|e| e.to_string())?;
+            resp = self
+                .agent
+                .get(request.as_str())
+                .call()
+                .map_err(|e| e.to_string())?;
         }
         if !resp.status().is_success() {
             return Err(Nexus::status_err(resp.status().as_u16()));
@@ -2071,6 +2076,46 @@ fn copy_stream(r: &mut dyn Read, w: &mut dyn Write) -> io::Result<u64> {
         w.write_all(&buf[..n])?;
         total += n as u64;
     }
+}
+
+/// A CDN URI in the form the HTTP client accepts. Files uploaded before Nexus
+/// moved to id-based storage keep their original name in the URI, and
+/// `download_link` returns that name unencoded, spaces included; `http::Uri`
+/// refuses a raw space ("invalid uri character", issue #161). After the host,
+/// encode only what `http::Uri` refuses: spaces and controls, non-ASCII bytes,
+/// `"`, `<`, `>`, the backtick, and a `%` that starts no escape. A `#` is encoded
+/// only when a query follows it, where it can only be part of a name. Anything a
+/// request already accepted goes out byte for byte as before, and an encoded URI
+/// comes back unchanged.
+fn request_uri(uri: &str) -> String {
+    let start = uri
+        .find("://")
+        .map(|scheme| {
+            let host = scheme + 3;
+            uri[host..]
+                .find(['/', '?', '#'])
+                .map_or(uri.len(), |end| host + end)
+        })
+        .unwrap_or(0);
+    let bytes = uri.as_bytes();
+    let mut out = String::with_capacity(uri.len());
+    out.push_str(&uri[..start]);
+    for (i, &b) in bytes.iter().enumerate().skip(start) {
+        let escape = b == b'%'
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit);
+        let encode = b <= b' '
+            || b >= 0x7F
+            || b"\"<>`".contains(&b)
+            || (b == b'%' && !escape)
+            || (b == b'#' && bytes[i..].contains(&b'?'));
+        if encode {
+            out.push_str(&format!("%{b:02X}"));
+        } else {
+            out.push(b as char);
+        }
+    }
+    out
 }
 
 /// The file name a CDN URI downloads to: the path's last segment, percent-decoded
@@ -3620,6 +3665,151 @@ mod download_integrity_tests {
             stream.write_all(response.as_bytes()).unwrap();
         });
         (url, thread)
+    }
+
+    #[test]
+    fn cdn_uris_with_raw_names_become_valid_request_uris() {
+        // Issue #161: an old upload's link carries its name with spaces.
+        let raw = "https://cf-files.nexusmods.com/cdn/130/12345/Some Mod - Patch-12345-1-1600000000.7z?md5=Ab-1_x&expires=1700000000&user_id=1000";
+        assert!(ureq::http::Uri::try_from(raw).is_err());
+        let fixed = request_uri(raw);
+        assert_eq!(
+            fixed,
+            "https://cf-files.nexusmods.com/cdn/130/12345/Some%20Mod%20-%20Patch-12345-1-1600000000.7z?md5=Ab-1_x&expires=1700000000&user_id=1000"
+        );
+        assert!(ureq::http::Uri::try_from(fixed.as_str()).is_ok());
+        // Already encoded: unchanged, so nothing is encoded twice.
+        assert_eq!(request_uri(&fixed), fixed);
+        for (raw, want) in [
+            ("https://h/a%20b c", "https://h/a%20b%20c"),
+            ("https://h/100% done.7z", "https://h/100%25%20done.7z"),
+            ("https://h/é.7z", "https://h/%C3%A9.7z"),
+            ("https://h/\"<a>`.7z", "https://h/%22%3Ca%3E%60.7z"),
+            ("https://h/[v2] #1.7z?k=1", "https://h/[v2]%20%231.7z?k=1"),
+            ("https://h/x.7z?a=1&b=c d", "https://h/x.7z?a=1&b=c%20d"),
+            ("https://h", "https://h"),
+            ("https://h:8080?k=v w", "https://h:8080?k=v%20w"),
+        ] {
+            assert_eq!(request_uri(raw), want, "{raw}");
+            assert!(ureq::http::Uri::try_from(want).is_ok(), "{want}");
+        }
+        // What a request already accepted goes out exactly as before: brackets
+        // and the like in old names, and a fragment that no query follows.
+        for kept in [
+            "https://h/[SSE]{x}|y^z\\w.7z?md5=a",
+            "https://h/file.7z#part",
+            "https://h#x",
+        ] {
+            assert_eq!(request_uri(kept), kept);
+            assert!(ureq::http::Uri::try_from(kept).is_ok(), "{kept}");
+        }
+        // No query after it: the `#` starts a fragment, as it always did.
+        assert_eq!(
+            request_uri("https://h/[v2] #1.7z"),
+            "https://h/[v2]%20#1.7z"
+        );
+    }
+
+    #[test]
+    fn a_link_with_spaces_downloads_under_its_encoded_path() {
+        let root = std::env::temp_dir().join(format!(
+            "eidos-spaced-uri-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&root).unwrap();
+        let dest = root.join("WAP 44 Revolver.7z");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://{}/cdn/130/78140/WAP 44 Revolver.7z?md5=x&expires=1",
+            listener.local_addr().unwrap()
+        );
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut req = Vec::new();
+            let mut b = [0];
+            while !req.ends_with(b"\r\n\r\n") {
+                stream.read_exact(&mut b).unwrap();
+                req.push(b[0]);
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nWAP")
+                .unwrap();
+            String::from_utf8(req).unwrap()
+        });
+        Nexus::with_bearer("synthetic")
+            .download(&url, &dest)
+            .unwrap();
+        let request = server.join().unwrap();
+        assert!(
+            request.starts_with("GET /cdn/130/78140/WAP%2044%20Revolver.7z?md5=x&expires=1 "),
+            "{request}"
+        );
+        assert_eq!(fs::read(&dest).unwrap(), b"WAP");
+        // The name still comes from the link as Nexus gave it.
+        assert_eq!(
+            file_name_from_uri(&url).as_deref(),
+            Some("WAP 44 Revolver.7z")
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_resumed_link_with_spaces_stays_encoded_through_the_restart() {
+        let root = std::env::temp_dir().join(format!(
+            "eidos-spaced-resume-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&root).unwrap();
+        let dest = root.join("Some Mod.7z");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://{}/cdn/Some Mod.7z?md5=x",
+            listener.local_addr().unwrap()
+        );
+        // A partial from an earlier attempt, keyed on the link as Nexus gave it.
+        fs::write(unfinished_path(&dest), b"OLD").unwrap();
+        fs::write(
+            format!("{}.identity.json", unfinished_path(&dest).display()),
+            serde_json::json!({"url": url, "etag": "\"old\"", "total": 6}).to_string(),
+        )
+        .unwrap();
+        let server = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for reply in [
+                // The object changed: the resume must be thrown away...
+                "HTTP/1.1 206 Partial Content\r\nETag: \"new\"\r\nContent-Range: bytes 3-5/6\r\nContent-Length: 3\r\nConnection: close\r\n\r\nNEW",
+                // ...and the second, complete GET is the one being tested.
+                "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nETag: \"new\"\r\nConnection: close\r\n\r\nNEWNEW",
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut req = Vec::new();
+                let mut b = [0];
+                while !req.ends_with(b"\r\n\r\n") {
+                    stream.read_exact(&mut b).unwrap();
+                    req.push(b[0]);
+                }
+                stream.write_all(reply.as_bytes()).unwrap();
+                requests.push(String::from_utf8(req).unwrap());
+            }
+            requests
+        });
+        Nexus::with_bearer("synthetic")
+            .download(&url, &dest)
+            .unwrap();
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 2);
+        for request in &requests {
+            assert!(
+                request.starts_with("GET /cdn/Some%20Mod.7z?md5=x "),
+                "{request}"
+            );
+        }
+        assert!(requests[0].to_ascii_lowercase().contains("range: bytes=3-"));
+        assert!(!requests[1].to_ascii_lowercase().contains("range:"));
+        assert_eq!(fs::read(&dest).unwrap(), b"NEWNEW");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
