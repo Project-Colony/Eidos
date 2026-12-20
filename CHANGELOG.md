@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.24.3](https://github.com/Project-Colony/Eidos/compare/v1.24.2...v1.24.3) (2026-12-20)
+
+
+### Fixes
+
+* **deps:** bump moxcms from 0.8.1 to 0.8.2 ([#159](https://github.com/Project-Colony/Eidos/issues/159)) ([65e53df](https://github.com/Project-Colony/Eidos/commit/65e53dfbf1bf7b3506f047b439aa987ff620a24a))
+* **deps:** bump the cargo-minor group with 25 updates ([#157](https://github.com/Project-Colony/Eidos/issues/157)) ([b60c5a7](https://github.com/Project-Colony/Eidos/commit/b60c5a70f9690409cf97458ab41bc604c805c811))
+* **deps:** bump windows-sys from 0.52.0 to 0.59.0 ([#158](https://github.com/Project-Colony/Eidos/issues/158)) ([8999fac](https://github.com/Project-Colony/Eidos/commit/8999facd55f3425a4898fd24579ee6593a09bf13))
+* **nexus:** download files whose CDN link has spaces in the name ([#162](https://github.com/Project-Colony/Eidos/issues/162)) ([bbe731b](https://github.com/Project-Colony/Eidos/commit/bbe731bc738fa70534705d027bc5daaf5d55a97b)), closes [#161](https://github.com/Project-Colony/Eidos/issues/161)
+
 ## [1.24.2](https://github.com/Project-Colony/Eidos/compare/v1.24.1...v1.24.2) (2026-12-16)
 
 
