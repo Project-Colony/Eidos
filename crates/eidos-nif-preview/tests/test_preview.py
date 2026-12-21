@@ -246,7 +246,7 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         # A finite alpha outside 0..1 is clamped, and alpha 0 is explained.
         zero = "): material alpha is 0; an animation may show this shape"
         for mode, alpha, expected in [("bad-alpha", 1, ["): material alpha 2 is outside 0..1 and was clamped"]),
-                                      ("negative-alpha", 0, ["): material alpha -0.25 is outside 0..1 and was clamped", zero]),
+                                      ("negative-alpha", 0, ["): material alpha -0.00332409982 is outside 0..1 and was clamped", zero]),
                                       ("zero-alpha", 0, [zero])]:
             clamped = run(directory / f"{game}-{mode}.nif")
             assert clamped["meshes"][0]["material"]["alpha"] == alpha, (mode, clamped["meshes"][0]["material"])
@@ -408,6 +408,10 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                   ("dangling","reference"), ("deep","depth"),
                   ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
                   ("bad-utf8","UTF-8"), ("nan-alpha","finite")]
+        # The stored UV replacement runs before the shader UV transform, so a
+        # nonfinite UV scale stays an error.
+        if not property_list:
+            errors += [("nan-uv-scale","finite")]
         # One Oblivion texture path cannot reach the output limit.
         if game != "ob":
             errors += [("output-limit","JSON output limit")]

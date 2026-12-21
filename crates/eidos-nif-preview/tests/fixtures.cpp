@@ -63,6 +63,7 @@ int main(int argc, char **argv) {
                                    "nan-alpha",
                                    "bad-uvs",
                                    "uv-transform",
+                                   "nan-uv-scale",
                                    "duplicate-parent",
                                    "bad-utf8",
                                    "switch",
@@ -75,7 +76,7 @@ int main(int argc, char **argv) {
     for (const auto &mode : modes) {
       // Fallout 3 and Oblivion shaders have no UV transform, and one
       // Oblivion texture path cannot reach the 64 MiB output limit.
-      if ((mode == "uv-transform" && (fo3 || ob)) ||
+      if (((mode == "uv-transform" || mode == "nan-uv-scale") && (fo3 || ob)) ||
           (mode == "output-limit" && ob))
         continue;
       NifFile nif;
@@ -387,7 +388,7 @@ int main(int argc, char **argv) {
       if (mode == "bad-alpha")
         alphaSource->SetAlpha(2);
       if (mode == "negative-alpha")
-        alphaSource->SetAlpha(-0.25f);
+        alphaSource->SetAlpha(-0.00332409982f);
       if (mode == "zero-alpha")
         alphaSource->SetAlpha(0);
       if (mode == "nan-alpha")
@@ -399,6 +400,9 @@ int main(int argc, char **argv) {
         lighting->uvScale = Vector2(2, 3);
         lighting->uvOffset = Vector2(0.25f, 0.5f);
       }
+      if (mode == "nan-uv-scale")
+        dynamic_cast<BSLightingShaderProperty *>(shader)->uvScale =
+            Vector2(std::numeric_limits<float>::quiet_NaN(), 1);
       if (mode == "output-limit") {
         textureSet->textures.resize(16);
         for (auto &path : textureSet->textures)
