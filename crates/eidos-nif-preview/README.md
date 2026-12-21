@@ -44,9 +44,9 @@ two-sided flag can set `double_sided`, but never clears it. A missing or
 unreadable material leaves the NIF slot 0 and alpha settings in place with a
 warning; a material that blends with a factor above 10 is unreadable. A
 material whose first texture is empty also keeps the NIF slot 0, with no
-warning. The material's alpha test (byte 42) turns the test on with function
-greater and the material's reference (byte 41), as OpenMW and NifSkope apply
-it. Vanilla `meshes/scol/` files set the test in the NIF with function always
+warning. The material's alpha test (byte 42) turns the test on, or replaces the
+NIF's test, with function greater and the material's reference (byte 41), as
+OpenMW and NifSkope apply it. Vanilla `meshes/scol/` files set the test in the NIF with function always
 (2617 shapes), with the material's reference in 40 of 40 sampled shapes. The
 material's alpha blend (byte 32) turns blending on with its factors (bytes 33
 and 37) when the NIF shape does not blend; a shape that blends keeps its own
@@ -56,7 +56,8 @@ In vanilla Fallout 4 this adds a cut-out to 10721 shapes in 6634 files, such as
 the catwalk grating of `indcat1way01_norails_colfix.nif`, and blending to 733
 shapes in 712 files. A shape that blends and still has no texture, such as BGEM
 glass with an empty first string, takes the material alpha (byte 28) clamped to
-0..1: the glass of `nukacolabottlefull.nif` is drawn at 0.68. Neon and glow
+0..1: the counter glass of `workshopvendorcounterbar03.nif`
+(`genericexteriorglass01.bgem`) is drawn at 0.6 and shows the shelves behind it. Neon and glow
 cards get their color from the BGEM base color, which is not read, so they stay
 grey. UV transforms, the material alpha of textured shapes and the later
 texture slots of the material are not applied.

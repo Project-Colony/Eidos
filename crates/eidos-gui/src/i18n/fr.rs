@@ -1822,7 +1822,7 @@ Empreinte de l'exécutable : {fingerprint}"),
     ("nif_textures_changed", "Les textures ou les matériaux du modèle ont changé. Rouvrez l'aperçu."),
     ("nif_material_cap", "Seuls les 64 premiers fichiers de matériau sont lus."),
     ("nif_material_missing", "Le fichier de matériau est absent des sources actives ; le jeu de textures du NIF est utilisé"),
-    ("nif_material_bad", "Ce n'est pas un matériau BGSM/BGEM de Fallout 4 (version 1 ou 2), ou le fichier est tronqué ; le jeu de textures du NIF est utilisé"),
+    ("nif_material_bad", "Ce n'est pas un matériau BGSM/BGEM de Fallout 4 (version 1 ou 2), ou le fichier est tronqué ou contient un facteur de mélange invalide ; le jeu de textures du NIF est utilisé"),
     ("nif_material_encoding", "Le chemin de la texture diffuse du matériau n'est pas en UTF-8 ; le jeu de textures du NIF est utilisé"),
     ("nif_block_material_omitted", "Le bloc {block} désigne un chemin de matériau inutilisable ; le jeu de textures du NIF est utilisé"),
     // ---- Texture and model parsing ----

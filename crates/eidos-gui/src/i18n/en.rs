@@ -1822,7 +1822,7 @@ Executable fingerprint: {fingerprint}"),
     ("nif_textures_changed", "Model textures or materials changed. Open the preview again."),
     ("nif_material_cap", "Only the first 64 material files are read."),
     ("nif_material_missing", "Material file is missing from the active providers; the NIF texture set is used"),
-    ("nif_material_bad", "Not a Fallout 4 BGSM/BGEM material (version 1 or 2), or the file is truncated; the NIF texture set is used"),
+    ("nif_material_bad", "Not a Fallout 4 BGSM/BGEM material (version 1 or 2), or the file is truncated or has an invalid blend factor; the NIF texture set is used"),
     ("nif_material_encoding", "The diffuse texture path in the material is not UTF-8; the NIF texture set is used"),
     ("nif_block_material_omitted", "Block {block} names a material path that cannot be used; the NIF texture set is used"),
     // ---- Texture and model parsing ----

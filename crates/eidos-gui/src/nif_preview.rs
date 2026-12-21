@@ -325,7 +325,8 @@ fn read_material(bytes: &[u8]) -> Result<MaterialFile, String> {
 }
 
 /// Applies a material to one mesh that names it. It only adds: the material can
-/// turn two-sided drawing, the alpha test and blending on, never off.
+/// turn two-sided drawing, the alpha test and blending on, never off. Its test
+/// turns the test on, replacing the NIF function and threshold.
 fn apply_material(
     mesh: &mut nif_render::Mesh,
     material: &MaterialFile,
@@ -1108,6 +1109,9 @@ pub(crate) mod tests {
         // A NIF test with function ALWAYS (748, CK SCOL copies) becomes greater.
         let (material, _) = apply(748, true, textured(None, Some(90)));
         assert_eq!((material.alpha_flags, material.alpha_threshold), (4844, 90));
+        // A NIF test with function LESS (1536) is replaced too.
+        let (material, _) = apply(1536, true, textured(None, Some(90)));
+        assert_eq!((material.alpha_flags, material.alpha_threshold), (4608, 90));
         // A NIF that blends keeps its factors: multiply (ZERO, SRC_COLOR) stays.
         let (material, _) = apply(67, true, textured(Some(41), None));
         assert_eq!(material.alpha_flags, 67);
@@ -1136,6 +1140,16 @@ pub(crate) mod tests {
             // Not blended, or textured by the NIF slot 0: the alpha stays.
             (0, false, card(0.5, None), 1.0),
             (237, true, card(0.5, None), 1.0),
+            // Textured by the material: the NIF alpha stays.
+            (
+                237,
+                false,
+                MaterialFile {
+                    alpha: 0.5,
+                    ..file(Some("textures/synthetic/frommaterial.dds"), false)
+                },
+                1.0,
+            ),
         ] {
             let (result, _) = apply(flags, slot0, material);
             assert_eq!(result.alpha, expected, "{flags} {slot0}");
