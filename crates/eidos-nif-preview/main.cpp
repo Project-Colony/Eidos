@@ -444,8 +444,9 @@ struct Scene {
     return property<NiMaterialProperty>(shape);
   }
 
-  // Slot 0 is the diffuse texture for every game. Same order as
-  // NifFile::GetTextureSlot.
+  // Slot 0 is the diffuse texture for every game. Order: texture set, effect
+  // source, no-lighting base, NiTexturingProperty base (nifly's
+  // GetTextureSlot has no no-lighting branch).
   std::vector<std::string> textures_for(NiShape *shape, NiShader *shader,
                                         uint32_t id) {
     std::vector<std::string> result;

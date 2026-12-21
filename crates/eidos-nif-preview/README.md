@@ -136,7 +136,7 @@ Not supported:
 - Textures embedded as `NiPixelData`, and the texture transforms and UV set choice of `NiTexturingProperty`.
 - Properties on parent nodes. Gamebryo applies them to the shapes below; the helper reads only the shape's own properties, so a Fallout 3 or Oblivion shape whose properties sit on a parent `NiNode` renders untextured, single-sided, with alpha 1.
 - Second UV sets: a `BSTriShape` with a second UV layout is an error, and older geometry shows the first set with a warning.
-- Names and texture paths of displayed shapes that are not UTF-8, such as cp1252 names in Oblivion or Fallout 3 mod meshes. They fail the whole file; node names are not checked.
+- Names, texture paths and material paths of displayed shapes that are not UTF-8, such as cp1252 names in Oblivion or Fallout 3 mod meshes. They fail the whole file; node names are not checked.
 
 | Limit | Maximum |
 |---|---:|
