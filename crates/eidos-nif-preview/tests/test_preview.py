@@ -272,6 +272,40 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         warnings = marker_only["warnings"]
         assert len(warnings) == 1 and warnings[0].endswith(
             "): the file has no other static geometry, so this editor marker is not hidden"), warnings
+        # A far untextured effect card that fades by vertex alpha is skipped.
+        # Without the Vertex_Alpha flag or alpha blending, or with a Fallout 4
+        # BGEM material, it is drawn.
+        if game in ("le", "sse"):
+            card = run(directory / f"{game}-effect-vertex-alpha.nif")
+            assert card["meshes"] == data["meshes"] and card["bounds"] == data["bounds"], card["meshes"]
+            warnings = card["warnings"]
+            assert len(warnings) == 1 and warnings[0].endswith(
+                f"({block_type}): untextured effect shape uses vertex alpha, which is not displayed; "
+                "the shape was skipped"), warnings
+        controls = {"le": ["effect-no-vertex-alpha"], "sse": ["effect-no-vertex-alpha", "effect-no-blend"],
+                    "fo4": ["effect-bgem-untextured"]}
+        for control in controls.get(game, []):
+            shown = run(directory / f"{game}-{control}.nif")
+            golden, card = shown["meshes"]
+            assert golden == data["meshes"][0] and card["name"] == "Effect card", shown["meshes"]
+            assert max(shown["bounds"]["max"]) >= 1000, shown["bounds"]
+            assert card["material"]["shader"] == "BSEffectShaderProperty", card["material"]
+            assert card["material"]["textures"] == [""], card["material"]
+            bgem = "materials\\synthetic\\trail.bgem" if game == "fo4" else ""
+            assert card["material"]["file"] == bgem, card["material"]
+        # Refraction cards are skipped in Skyrim, Fallout 3 and New Vegas, for
+        # both Fallout 3 shader classes. Fallout 4 is not checked yet.
+        if game != "ob":
+            refraction = run(directory / f"{game}-refraction.nif")
+            warnings = refraction["warnings"]
+            if game == "fo4":
+                assert [m["name"] for m in refraction["meshes"]] == ['Synthetic "triangle"', "Warp"], refraction["meshes"]
+                assert not warnings, warnings
+            else:
+                assert refraction["meshes"] == data["meshes"], refraction["meshes"]
+                assert refraction["bounds"] == data["bounds"], refraction["bounds"]
+                assert len(warnings) == (2 if game == "fo3" else 1), warnings
+                assert all(w.endswith("): refraction shape is not displayed") for w in warnings), warnings
         # A NaN, zero-scale or non-invertible transform skips the object and
         # everything below it. The NaN sits on the parent node of the shape.
         transform = " transform is not finite or has zero scale; this object and everything below it were skipped"

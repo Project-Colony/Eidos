@@ -632,6 +632,34 @@ struct Scene {
         warning(id, "skinned geometry is unsupported and was skipped");
         return;
       }
+      // Bit 15 of shader flags 1 is Refraction in Skyrim and Fallout 3: the
+      // shape only distorts what lies behind it, so its slot 0 (often a
+      // normal map) would be drawn as an opaque card. Fallout 4 is left out
+      // until its files are checked.
+      auto bsShader = dynamic_cast<BSShaderProperty *>(shader);
+      if (bsShader && (bsShader->shaderFlags1 & SLSF1_REFRACTION) &&
+          ((dynamic_cast<BSLightingShaderProperty *>(shader) &&
+            header.GetVersion().Stream() < 130) ||
+           dynamic_cast<BSShaderPPLightingProperty *>(shader))) {
+        warning(id, "refraction shape is not displayed");
+        return;
+      }
+      // Untextured effect shapes get their opacity from vertex alpha alone,
+      // and vertex colors are not output, so they would be drawn opaque.
+      // Fallout 4 BGEM effects take their texture from the material file.
+      auto alphaProperty =
+          shape->HasAlphaProperty()
+              ? header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef())
+              : property<NiAlphaProperty>(shape);
+      auto effect = dynamic_cast<BSEffectShaderProperty *>(shader);
+      if (effect && effect->sourceTexture.get().empty() &&
+          material_file(shader).empty() && effect->HasVertexAlpha() &&
+          shape->HasVertexColors() && alphaProperty &&
+          (alphaProperty->flags & 0x201)) { // blending or alpha test
+        warning(id, "untextured effect shape uses vertex alpha, which is not "
+                    "displayed; the shape was skipped");
+        return;
+      }
       std::vector<Vector3> positions, normals;
       std::vector<Vector2> uvs;
       std::vector<Triangle> indices;
@@ -802,10 +830,6 @@ struct Scene {
                              : 1.0f;
       finite(alpha);
       require(alpha >= 0 && alpha <= 1, "NIF material alpha is outside 0..1");
-      auto alphaProperty =
-          shape->HasAlphaProperty()
-              ? header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef())
-              : property<NiAlphaProperty>(shape);
       require(!shape->HasAlphaProperty() || alphaProperty,
               "NIF alpha property reference has the wrong type");
       out << "],\"alpha\":" << alpha << ",\"double_sided\":"

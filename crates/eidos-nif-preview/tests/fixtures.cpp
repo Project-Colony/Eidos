@@ -17,12 +17,21 @@ int main(int argc, char **argv) {
     std::vector<std::string> extraModes;
   };
   const std::vector<Game> games{
-      {"le", NiVersion::getSK(), {}},
-      {"sse", NiVersion::getSSE(), {}},
+      {"le",
+       NiVersion::getSK(),
+       {"effect-vertex-alpha", "effect-no-vertex-alpha", "refraction"}},
+      {"sse",
+       NiVersion::getSSE(),
+       {"effect-vertex-alpha", "effect-no-vertex-alpha", "effect-no-blend",
+        "refraction"}},
       {"fo3",
        NiVersion::getFO3(),
-       {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented"}},
-      {"fo4", NiVersion::getFO4(), {"effect", "full-precision", "meshlod"}},
+       {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented",
+        "refraction"}},
+      {"fo4",
+       NiVersion::getFO4(),
+       {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
+        "refraction"}},
       {"ob",
        NiVersion::getOB(),
        {"strips", "embedded", "unknown-type", "stencil-ccw"}}};
@@ -270,6 +279,45 @@ int main(int argc, char **argv) {
         auto marker = makeShape("EditorMarker:0");
         marker->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(marker, childPtr);
+      }
+      // A far untextured effect card that fades by vertex alpha, as Skyrim
+      // projectile trails. The controls lack the Vertex_Alpha flag or alpha
+      // blending, or name a Fallout 4 material.
+      if (mode == "effect-vertex-alpha" || mode == "effect-no-vertex-alpha" ||
+          mode == "effect-no-blend" || mode == "effect-bgem-untextured") {
+        auto card = makeShape("Effect card");
+        card->transform.translation = Vector3(1000, 0, 0);
+        nif.SetParentNode(card, childPtr);
+        auto effect = std::make_unique<BSEffectShaderProperty>();
+        if (fo4)
+          effect->name.get() = "materials\\synthetic\\trail.bgem";
+        effect->SetVertexAlpha(mode != "effect-no-vertex-alpha");
+        card->ShaderPropertyRef()->index = hdr.AddBlock(std::move(effect));
+        nif.SetColorsForShape(
+            card, std::vector<Color4>(vertices.size(), Color4(1, 1, 1, 0.1f)));
+        auto blend = std::make_unique<NiAlphaProperty>();
+        blend->flags = mode == "effect-no-blend" ? 0x10EC : 0x10ED;
+        card->AlphaPropertyRef()->index = hdr.AddBlock(std::move(blend));
+      }
+      // Far cards with the Refraction flag, one per Fallout 3 shader class.
+      // Fallout 4 keeps its card.
+      if (mode == "refraction") {
+        std::vector<std::unique_ptr<BSShaderProperty>> fo3Shaders;
+        fo3Shaders.push_back(std::make_unique<BSShaderPPLightingProperty>());
+        fo3Shaders.push_back(std::make_unique<Lighting30ShaderProperty>());
+        for (size_t i = 0; i < (fo3 ? 2 : 1); ++i) {
+          auto card = makeShape(i ? "Warp 30" : "Warp");
+          card->transform.translation = Vector3(1000, 0, 0);
+          nif.SetParentNode(card, childPtr);
+          if (fo3) {
+            fo3Shaders[i]->shaderFlags1 |= F3SF1_REFRACTION;
+            card->propertyRefs.AddBlockRef(
+                hdr.AddBlock(std::move(fo3Shaders[i])));
+          } else {
+            dynamic_cast<BSShaderProperty *>(nif.GetShader(card))
+                ->shaderFlags1 |= SLSF1_REFRACTION;
+          }
+        }
       }
       // Lowercase: the name rule ignores ASCII case.
       if (mode == "editor-marker-only")
