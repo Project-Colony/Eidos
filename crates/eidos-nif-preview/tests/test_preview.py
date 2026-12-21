@@ -471,6 +471,14 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             corrupt = bytearray(original)
             struct.pack_into("<I", corrupt, offset, value)
             run(write("mutated.nif", corrupt), reason)
+        # Oblivion magic effects and Fallout 3 VATS cameras list the camera
+        # as a second root although it is a child of the first. A root
+        # already reached is not drawn again; one listed first still fails.
+        assert struct.unpack_from("<II", original, footer) == (1, 0) and footer + 8 == len(original)
+        listed = original[:footer] + struct.pack("<3I", 2, 0, shape_index)
+        assert run(write("mutated.nif", listed)) == data, game
+        listed = original[:footer] + struct.pack("<3I", 2, shape_index, 0)
+        run(write("mutated.nif", listed), "multiple parents")
         if block_type == "NiTriShape":
             # A shape without usable geometry is skipped; the file still parses.
             data_ref = geometry_data_ref(original, stream, shape_offset)

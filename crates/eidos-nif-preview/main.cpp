@@ -878,8 +878,12 @@ struct Scene {
     MatTransform identity;
     const auto parseWarnings = warnings.size();
     auto walk = [&] {
-      for (auto root : header.GetRootBlockIds())
+      for (auto root : header.GetRootBlockIds()) {
+        // nif.xml lists a camera among the roots even when it is a child.
+        if (root < blocks.size() && seen[root])
+          continue;
         visit(root, identity, 0);
+      }
       for (uint32_t i = 0; i < blocks.size(); ++i)
         if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
           warning(i, "shape is not in the displayed scene and was skipped");
