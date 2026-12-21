@@ -656,7 +656,8 @@ struct Scene {
                       "refraction shape is displayed"))
         return;
       // Untextured effect shapes get their opacity from vertex alpha alone,
-      // and vertex colors are not output, so they would be drawn opaque.
+      // which is output only for Fallout 3 and New Vegas, so they would be
+      // drawn opaque.
       // Fallout 4 BGEM effects take their texture from the material file.
       auto alphaProperty =
           shape->HasAlphaProperty()
@@ -802,6 +803,17 @@ struct Scene {
                         std::to_string(2 * uvs.size()) +
                         " UV values were not finite or beyond 1e9 and were "
                         "replaced with 0");
+      // Fallout 3 and New Vegas shadow and grime cards fade by vertex alpha.
+      // Vanilla files store NaN and 1e31 there, so clamp instead of failing.
+      std::vector<float> alphas;
+      auto data = shape->GetGeomData();
+      if (header.GetVersion().IsFO3() && shader && shader->HasVertexAlpha() &&
+          data && data->HasVertexColors() &&
+          data->vertexColors.size() == positions.size())
+        for (const auto &color : data->vertexColors)
+          alphas.push_back(std::isnan(color.a)
+                               ? 1.0f
+                               : std::min(std::max(color.a, 0.0f), 1.0f));
       if (shape->HasVertexColors())
         warning(id, "vertex colors are not displayed");
       require(meshes < MAX_MESHES, "NIF mesh limit is 1024");
@@ -830,6 +842,12 @@ struct Scene {
         if (i)
           out << ',';
         out << '[' << uvs[i].u << ',' << uvs[i].v << ']';
+      }
+      out << "],\"alphas\":[";
+      for (size_t i = 0; i < alphas.size(); ++i) {
+        if (i)
+          out << ',';
+        out << alphas[i];
       }
       out << "],\"triangles\":[";
       for (size_t i = 0; i < indices.size(); ++i) {

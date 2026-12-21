@@ -57,6 +57,10 @@ pub(crate) struct Mesh {
     normals: Vec<[f64; 3]>,
     #[serde(deserialize_with = "limited::<_, _, MAX_VERTICES>")]
     uvs: Vec<[f64; 2]>,
+    /// Per-vertex alpha (Fallout 3 and New Vegas), else empty. The default
+    /// lets a protocol 1 helper reach the version check.
+    #[serde(default, deserialize_with = "limited::<_, _, MAX_VERTICES>")]
+    alphas: Vec<f32>,
     #[serde(deserialize_with = "limited::<_, _, MAX_TRIANGLES>")]
     triangles: Vec<[u32; 3]>,
     pub material: Material,
@@ -167,6 +171,7 @@ fn meshes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Mesh>, D::Er
                 if mesh.positions.is_empty()
                     || mesh.normals.len() != mesh.positions.len()
                     || (!mesh.uvs.is_empty() && mesh.uvs.len() != mesh.positions.len())
+                    || (!mesh.alphas.is_empty() && mesh.alphas.len() != mesh.positions.len())
                 {
                     return Err(de::Error::custom(t("nif_inconsistent_counts")));
                 }
@@ -295,10 +300,12 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
         if mesh.positions.is_empty()
             || mesh.normals.len() != mesh.positions.len()
             || (!mesh.uvs.is_empty() && mesh.uvs.len() != mesh.positions.len())
+            || (!mesh.alphas.is_empty() && mesh.alphas.len() != mesh.positions.len())
         {
             return Err(t("nif_inconsistent_counts").into());
         }
         if !mesh.material.alpha.is_finite()
+            || mesh.alphas.iter().any(|a| !(0.0..=1.0).contains(a))
             || !(0.0..=1.0).contains(&mesh.material.alpha)
             || mesh.material.textures.iter().any(|s| s.len() > 4096)
             || mesh.material.file.len() > 4096
@@ -391,6 +398,7 @@ struct Vertex {
     screen: [f32; 3],
     uv: [f64; 2],
     light: f32,
+    alpha: f32,
 }
 struct Triangle {
     mesh: usize,
@@ -536,6 +544,7 @@ pub(crate) fn render(
                 ],
                 uv: mesh.uvs.get(i).copied().unwrap_or_default(),
                 light: light as f32,
+                alpha: mesh.alphas.get(i).copied().unwrap_or(1.0),
             });
         }
         vertices.push(projected);
@@ -666,7 +675,9 @@ pub(crate) fn render(
                 }
                 let uv = std::array::from_fn(|axis| (0..3).map(|i| w[i] * v[i].uv[axis]).sum());
                 let color = texture.map_or([160, 168, 180, 255], |texture| sample(texture, uv));
-                let alpha = (color[3] as f32 / 255.0 * material.alpha).clamp(0.0, 1.0);
+                let vertex_alpha = (0..3).map(|i| w[i] * v[i].alpha as f64).sum::<f64>() as f32;
+                let alpha =
+                    (color[3] as f32 / 255.0 * material.alpha * vertex_alpha).clamp(0.0, 1.0);
                 if !alpha_passes(material, (alpha * 255.0).round() as u8)
                     || (translucent && alpha == 0.0)
                 {
@@ -818,8 +829,8 @@ mod tests {
             bad[field] = value;
             assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
         }
-        // A protocol 1 helper has no material file; it must get the mismatch
-        // message instead of a JSON error.
+        // A protocol 1 helper has no material file and no alphas; it must get
+        // the mismatch message instead of a JSON error.
         let mut old = input.clone();
         old["version"] = json!(1);
         old["meshes"][0]["material"]
@@ -886,6 +897,7 @@ mod tests {
                 [[10.0, 22.0, 30.0], [10.0, 24.0, 30.0], [8.0, 22.0, 30.0]]
             );
             assert_eq!(mesh.triangles, [[0, 1, 2]]);
+            assert!(mesh.alphas.is_empty());
             assert_eq!(mesh.material.textures.len() > 1, normal_slot);
             if normal_slot {
                 assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
@@ -1027,6 +1039,53 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pixel(&frame, 320, 209), [92, 98, 107, 255]);
+    }
+
+    #[test]
+    fn vertex_alpha_scales_blended_pixels_and_is_validated() {
+        // Untextured and blended, like a Fallout 3 shadow card.
+        let card = |alphas: Option<Value>, alpha: f32| {
+            let mut card = mesh(0.0, "", alpha);
+            card["material"]["alpha_flags"] = json!(237);
+            if let Some(alphas) = alphas {
+                card["alphas"] = alphas;
+            }
+            card
+        };
+        let draw = |mesh: Value| {
+            render(
+                &scene(vec![mesh]),
+                top(),
+                &HashMap::new(),
+                &AtomicBool::new(false),
+            )
+            .unwrap()
+        };
+        let plain = draw(card(None, 1.0));
+        assert_eq!(pixel(&plain, 320, 210), [160, 168, 180, 255]);
+        assert_eq!(draw(card(Some(json!([1, 1, 1])), 1.0)).rgba, plain.rgba);
+        assert_eq!(
+            pixel(&draw(card(Some(json!([0, 0, 0])), 1.0)), 320, 210),
+            BACKGROUND
+        );
+        // Vertex alpha 0.5 blends like material alpha 0.5.
+        assert_eq!(
+            draw(card(Some(json!([0.5, 0.5, 0.5])), 1.0)).rgba,
+            draw(card(None, 0.5)).rgba
+        );
+        let reject = |alphas: Value| {
+            parse(&serde_json::to_vec(&source(vec![card(Some(alphas), 1.0)])).unwrap()).unwrap_err()
+        };
+        assert!(reject(json!([1, 1])).contains(t("nif_inconsistent_counts")));
+        assert_eq!(reject(json!([1, 1.5, 1])), t("nif_bad_material"));
+        assert_eq!(reject(json!([1, -0.5, 1])), t("nif_bad_material"));
+        // A protocol 1 helper prints no alphas and gets the mismatch message.
+        let mut old = source(vec![card(None, 1.0)]);
+        old["version"] = json!(1);
+        assert_eq!(
+            parse(&serde_json::to_vec(&old).unwrap()).unwrap_err(),
+            t("nif_helper_mismatch")
+        );
     }
 
     #[test]

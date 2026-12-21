@@ -224,6 +224,7 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30]])
         near(mesh["normals"], [[0,0,1]] * 3)
         near(mesh["uvs"], [[0,0], [1,0], [0,1]])
+        assert mesh["alphas"] == [], mesh["alphas"]
         assert mesh["triangles"] == [[0,1,2]]
         assert data["bounds"] == {"min":[8,22,30], "max":[10,24,30]}
         material = mesh["material"]
@@ -356,6 +357,20 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                 assert refraction["bounds"] == data["bounds"], refraction["bounds"]
                 assert len(warnings) == (2 if game == "fo3" else 1), warnings
                 assert all(w.endswith("): refraction shape is not displayed") for w in warnings), warnings
+        # Fallout 3 and New Vegas return the vertex alpha of a shape whose
+        # shader sets Vertex_Alpha, with NaN and 2 as 1. Without the flag, and
+        # in Skyrim with the same flag and colors, alphas stay empty.
+        vertex_alpha = {"fo3": [("vertex-alpha", [0.25, 1, 1]), ("vertex-alpha-no-flag", [])],
+                        "le": [("vertex-alpha", [])], "sse": [("vertex-alpha", [])]}
+        for mode, alphas in vertex_alpha.get(game, []):
+            faded = run(directory / f"{game}-{mode}.nif")
+            shape, = faded["meshes"]
+            assert shape["alphas"] == alphas, (mode, shape["alphas"])
+            near(shape["positions"], [[10,22,30], [10,24,30], [8,22,30]])
+            assert reasons(faded) == ["vertex colors are not displayed"], (mode, faded["warnings"])
+            if game == "fo3":
+                assert shape["material"]["shader"] == "BSShaderNoLightingProperty", shape["material"]
+                assert shape["material"]["textures"] == [""], shape["material"]
         # A NaN, zero-scale or non-invertible transform skips the object and
         # everything below it. The NaN sits on the parent node of the shape.
         transform = " transform is not finite or has zero scale; this object and everything below it were skipped"

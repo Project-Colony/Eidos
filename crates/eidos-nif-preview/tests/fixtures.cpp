@@ -21,16 +21,18 @@ int main(int argc, char **argv) {
        NiVersion::getSK(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "refraction",
         "refraction-only", "marker-effect-only", "geometry-marker-effect",
-        "effect-only"}},
+        "effect-only", "vertex-alpha"}},
       {"sse",
        NiVersion::getSSE(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "effect-no-blend",
         "effect-textured", "effect-no-colors", "refraction", "refraction-only",
-        "marker-effect-only", "geometry-marker-effect", "effect-only"}},
+        "marker-effect-only", "geometry-marker-effect", "effect-only",
+        "vertex-alpha"}},
       {"fo3",
        NiVersion::getFO3(),
        {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented",
-        "refraction", "refraction-only"}},
+        "refraction", "refraction-only", "vertex-alpha",
+        "vertex-alpha-no-flag"}},
       {"fo4",
        NiVersion::getFO4(),
        {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
@@ -176,9 +178,15 @@ int main(int argc, char **argv) {
         return result;
       };
       NiShader *shader = nullptr;
-      if (fo3 && mode == "nolighting") {
+      // An untextured Fallout 3 shadow card that fades by vertex alpha.
+      const bool vertexAlpha =
+          mode == "vertex-alpha" || mode == "vertex-alpha-no-flag";
+      if (fo3 && (mode == "nolighting" || vertexAlpha)) {
         auto noLighting = std::make_unique<BSShaderNoLightingProperty>();
-        noLighting->baseTexture.get() = "textures\\synthetic\\diffuse.dds";
+        if (vertexAlpha)
+          noLighting->SetVertexAlpha(mode == "vertex-alpha");
+        else
+          noLighting->baseTexture.get() = "textures\\synthetic\\diffuse.dds";
         shader = addProperty(std::move(noLighting));
       } else if (fo3) {
         auto lighting = std::make_unique<BSShaderPPLightingProperty>();
@@ -362,6 +370,16 @@ int main(int argc, char **argv) {
           flagged->shaderFlags1 |= F3SF1_REFRACTION;
         else
           flagged->shaderFlags1 |= SLSF1_REFRACTION;
+      }
+      // NaN and 2 must come out as 1. Skyrim gets the same flag and colors
+      // and must output no alphas; LE stores them in NiTriShapeData too.
+      if (vertexAlpha) {
+        if (!fo3)
+          dynamic_cast<BSShaderProperty *>(shader)->SetVertexAlpha(true);
+        nif.SetColorsForShape(
+            shape, {Color4(0, 0, 0, 0.25f),
+                    Color4(0, 0, 0, std::numeric_limits<float>::quiet_NaN()),
+                    Color4(0, 0, 0, 2)});
       }
       if (mode == "mirrored")
         shape->transform.scale = -1;
