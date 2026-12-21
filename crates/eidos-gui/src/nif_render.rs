@@ -435,7 +435,7 @@ fn alpha_blend(source: f32, alpha: f32, dest: f32) -> f32 {
 // Source and destination factors of NiAlphaProperty flags, by nif.xml
 // AlphaFunction code (ONE 0, ZERO 1, SRC_COLOR 2, DEST_COLOR 4, SRC_ALPHA 6,
 // INV_SRC_ALPHA 7). Other pairs fall back to alpha_blend with nif_block_blend.
-fn blend_function(flags: u16) -> Option<fn(f32, f32, f32) -> f32> {
+pub(crate) fn blend_function(flags: u16) -> Option<fn(f32, f32, f32) -> f32> {
     let function: fn(f32, f32, f32) -> f32 = match ((flags >> 1) & 15, (flags >> 5) & 15) {
         (6, 7) => alpha_blend,
         (6, 0) => |source, alpha, dest| dest + source * alpha,

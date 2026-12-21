@@ -225,10 +225,10 @@ fn load_textures(
     render(model, cancel);
 }
 
-/// Reads each BGSM/BGEM file and points the meshes that name it at its diffuse
-/// texture. A missing or unreadable material keeps the NIF slot 0 key.
-// shortcut: BGSM UV offset/scale, alpha blend/test and the later texture slots are
-// not applied; upgrade if real Fallout 4 files show wrong tiling or cut-outs.
+/// Reads each BGSM/BGEM file and applies it to the meshes that name it. A
+/// missing or unreadable material keeps the NIF slot 0 key and alpha settings.
+// shortcut: BGSM UV offset/scale, the material alpha of textured shapes and the
+// later texture slots are not applied; upgrade if real files show wrong tiling.
 fn apply_materials(
     model: &mut Model,
     requests: Vec<(String, ProviderSource)>,
@@ -243,11 +243,12 @@ fn apply_materials(
         let result = read_source(&source, MAX_MATERIAL_BYTES).and_then(|(bytes, dependency)| {
             // Recorded even for a bad file, so fixing it invalidates this preview.
             model.dependencies.push(dependency);
-            let (diffuse, two_sided) = read_material(&bytes)?;
-            let diffuse = diffuse
+            let mut material = read_material(&bytes)?;
+            material.diffuse = material
+                .diffuse
                 .map(|path| nif_render::normalize_texture_path(&path))
                 .transpose()?;
-            Ok((diffuse, two_sided))
+            Ok(material)
         });
         match result {
             Ok(material) => {
@@ -260,26 +261,31 @@ fn apply_materials(
     // the 250k vertex and 500k triangle caps, once per Fallout 4 preview.
     let scene = Arc::make_mut(&mut model.scene);
     for mesh in &mut scene.meshes {
-        let Some((diffuse, two_sided)) = mesh.material_key().and_then(|key| materials.get(key))
-        else {
-            continue;
-        };
-        if let Some(diffuse) = diffuse {
-            mesh.set_diffuse_key(diffuse.clone());
+        if let Some(material) = mesh.material_key().and_then(|key| materials.get(key)) {
+            apply_material(mesh, material, &mut warnings);
         }
-        // The material only turns culling off: the preview never hides faces the NIF shows.
-        mesh.material.double_sided |= *two_sided;
     }
     scene.warnings.extend(warnings);
     model.materials_read = true;
 }
 
-/// First texture path (BGSM diffuse, BGEM base) and the two-sided flag of a
+/// What the preview takes from a Fallout 4 BGSM/BGEM file.
+#[derive(Debug, PartialEq)]
+struct MaterialFile {
+    /// First texture path (BGSM diffuse, BGEM base); `None` when empty.
+    diffuse: Option<String>,
+    two_sided: bool,
+    /// NiAlphaProperty bits 0..=8 (blend on and factors) when the material blends.
+    blend: Option<u16>,
+    /// Alpha test reference when the material tests.
+    test: Option<u8>,
+    alpha: f32,
+}
+
 /// Fallout 4 material, version 1 or 2. Fixed fields fill bytes 0..63; the
 /// strings follow as a u32 length that counts the trailing NUL, then the bytes.
-/// An empty first string is legal (BGEM effects drawn from a palette) and gives
-/// `None`.
-fn read_material(bytes: &[u8]) -> Result<(Option<String>, bool), String> {
+/// An empty first string is legal (BGEM effects drawn from a palette).
+fn read_material(bytes: &[u8]) -> Result<MaterialFile, String> {
     let bad = || t("nif_material_bad").to_string();
     let u32_at = |at: usize| {
         bytes
@@ -294,8 +300,63 @@ fn read_material(bytes: &[u8]) -> Result<(Option<String>, bool), String> {
     let text = bytes[67..].get(..length).ok_or_else(bad)?;
     let text = text.split(|&b| b == 0).next().unwrap_or_default();
     let text = std::str::from_utf8(text).map_err(|_| t("nif_material_encoding").to_string())?;
-    // Byte 48 is the two-sided flag of the common BGSM/BGEM prefix.
-    Ok(((!text.is_empty()).then(|| text.to_owned()), bytes[48] != 0))
+    // The u32 at 63 was read, so bytes 28..=48 exist. Byte 28 is the alpha; 32..=42
+    // are blend on, source and destination factors (nif.xml AlphaFunction, as
+    // OpenMW, NifSkope and Material-Editor read them), test reference, test on.
+    // Factors are checked only when used: a stray value in a blend-off file must not
+    // cost the material its diffuse.
+    let blend = if bytes[32] != 0 {
+        let (source, dest) = (u32_at(33).ok_or_else(bad)?, u32_at(37).ok_or_else(bad)?);
+        if source > 10 || dest > 10 {
+            return Err(bad());
+        }
+        Some(1 | (source as u16) << 1 | (dest as u16) << 5)
+    } else {
+        None
+    };
+    Ok(MaterialFile {
+        diffuse: (!text.is_empty()).then(|| text.to_owned()),
+        // Byte 48 is the two-sided flag of the common BGSM/BGEM prefix.
+        two_sided: bytes[48] != 0,
+        blend,
+        test: (bytes[42] != 0).then_some(bytes[41]),
+        alpha: f32::from_bits(u32_at(28).ok_or_else(bad)?),
+    })
+}
+
+/// Applies a material to one mesh that names it. It only adds: the material can
+/// turn two-sided drawing, the alpha test and blending on, never off.
+fn apply_material(
+    mesh: &mut nif_render::Mesh,
+    material: &MaterialFile,
+    warnings: &mut Vec<String>,
+) {
+    if let Some(diffuse) = &material.diffuse {
+        mesh.set_diffuse_key(diffuse.clone());
+    }
+    let (block, untextured) = (mesh.block, mesh.diffuse_key().is_none());
+    let nif = &mut mesh.material;
+    // The preview never hides faces the NIF shows.
+    nif.double_sided |= material.two_sided;
+    if let Some(reference) = material.test {
+        // Material test is GREATER with its own reference (OpenMW, NifSkope); CK SCOL
+        // copies store the same reference with function ALWAYS.
+        nif.alpha_flags = (nif.alpha_flags & !(7 << 10)) | 0x200 | 4 << 10;
+        nif.alpha_threshold = reference;
+    }
+    // A NIF that already blends keeps its factors. The factors are always written:
+    // flags 0 read as ONE/ONE, which would draw additive.
+    if let Some(blend) = material.blend.filter(|_| nif.alpha_flags & 1 == 0) {
+        nif.alpha_flags = (nif.alpha_flags & !0x1FF) | blend;
+        if nif_render::blend_function(nif.alpha_flags).is_none() {
+            warnings.push(tf("nif_block_blend", &[("block", &block)]));
+        }
+    }
+    // Untextured blended cards (BGEM glass) take the material alpha; the helper
+    // reports 1 for effect shaders. Textured shapes keep the NIF alpha.
+    if untextured && nif.alpha_flags & 1 != 0 && material.alpha.is_finite() {
+        nif.alpha = material.alpha.clamp(0.0, 1.0);
+    }
 }
 
 fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>, Vec<String>) {
@@ -756,12 +817,13 @@ pub(crate) mod tests {
         assert_eq!(pixels, 0);
     }
 
-    /// Fallout 4 material: 63 fixed bytes (byte 48 is two-sided), the first
-    /// string, then a second one the reader must not take.
+    /// Fallout 4 material: 63 fixed bytes (alpha 1 at byte 28, byte 48 is
+    /// two-sided), the first string, then a second one the reader must not take.
     fn material(magic: &[u8; 4], version: u32, two_sided: bool, first: &[u8]) -> Vec<u8> {
         let mut bytes = vec![0; 63];
         bytes[..4].copy_from_slice(magic);
         bytes[4..8].copy_from_slice(&version.to_le_bytes());
+        bytes[28..32].copy_from_slice(&1f32.to_le_bytes());
         bytes[48] = two_sided.into();
         for text in [first, b"Synthetic\\Normal.dds".as_slice()] {
             bytes.extend((text.len() as u32 + 1).to_le_bytes());
@@ -771,29 +833,97 @@ pub(crate) mod tests {
         bytes
     }
 
+    /// Writes the alpha (28), blend on and factors (32, 33, 37) and the alpha
+    /// test (41 reference, 42 on) of a material.
+    fn with_alpha(
+        mut bytes: Vec<u8>,
+        alpha: f32,
+        blend: Option<(u32, u32)>,
+        test: Option<u8>,
+    ) -> Vec<u8> {
+        bytes[28..32].copy_from_slice(&alpha.to_le_bytes());
+        let (source, dest) = blend.unwrap_or((6, 7));
+        bytes[32] = blend.is_some().into();
+        bytes[33..37].copy_from_slice(&source.to_le_bytes());
+        bytes[37..41].copy_from_slice(&dest.to_le_bytes());
+        bytes[41] = test.unwrap_or(128);
+        bytes[42] = test.is_some().into();
+        bytes
+    }
+
+    fn file(diffuse: Option<&str>, two_sided: bool) -> MaterialFile {
+        MaterialFile {
+            diffuse: diffuse.map(Into::into),
+            two_sided,
+            blend: None,
+            test: None,
+            alpha: 1.0,
+        }
+    }
+
     #[test]
     fn material_reader_takes_the_first_string_of_fallout_4_files_only() {
         let diffuse = b"Synthetic\\FromMaterial.dds";
-        let expected = Some("Synthetic\\FromMaterial.dds".to_string());
+        let name = "Synthetic\\FromMaterial.dds";
+        let expected = file(Some(name), false);
         for (magic, version) in [(b"BGSM", 1), (b"BGSM", 2), (b"BGEM", 2)] {
             let bytes = material(magic, version, false, diffuse);
-            assert_eq!(read_material(&bytes), Ok((expected.clone(), false)));
+            assert_eq!(read_material(&bytes).as_ref(), Ok(&expected));
         }
         assert!(
             read_material(&material(b"BGSM", 2, true, diffuse))
                 .unwrap()
-                .1
+                .two_sided
         );
         // An empty first string is legal (BGEM effects): no diffuse, no error.
         assert_eq!(
             read_material(&material(b"BGEM", 2, true, b"")),
-            Ok((None, true))
+            Ok(file(None, true))
         );
         let mut zero = material(b"BGEM", 2, false, diffuse);
         zero[63..67].copy_from_slice(&0u32.to_le_bytes());
-        assert_eq!(read_material(&zero), Ok((None, false)));
+        assert_eq!(read_material(&zero), Ok(file(None, false)));
         let cut = material(b"BGSM", 2, false, b"a.dds\0junk");
-        assert_eq!(read_material(&cut).unwrap().0.as_deref(), Some("a.dds"));
+        assert_eq!(
+            read_material(&cut).unwrap().diffuse.as_deref(),
+            Some("a.dds")
+        );
+
+        // Alpha, blend factors (SRC_ALPHA 6, INV_SRC_ALPHA 7) and test reference.
+        let alpha = |alpha, blend, test| {
+            read_material(&with_alpha(
+                material(b"BGSM", 2, false, diffuse),
+                alpha,
+                blend,
+                test,
+            ))
+        };
+        assert_eq!(
+            alpha(0.68, Some((6, 7)), Some(128)),
+            Ok(MaterialFile {
+                blend: Some(237),
+                test: Some(128),
+                alpha: 0.68,
+                ..file(Some(name), false)
+            })
+        );
+        assert_eq!(alpha(1.0, Some((4, 1)), None).unwrap().blend, Some(41));
+        assert_eq!(alpha(1.0, None, Some(0)).unwrap().test, Some(0));
+        // Factors are checked only when the material blends.
+        assert_eq!(
+            alpha(1.0, Some((11, 7)), None),
+            Err(t("nif_material_bad").to_string())
+        );
+        assert_eq!(
+            alpha(1.0, Some((6, 11)), None),
+            Err(t("nif_material_bad").to_string())
+        );
+        assert_eq!(alpha(1.0, Some((10, 10)), None).unwrap().blend, Some(341));
+        let mut unused = with_alpha(material(b"BGSM", 2, false, diffuse), 1.0, None, None);
+        unused[33..37].copy_from_slice(&11u32.to_le_bytes());
+        assert_eq!(read_material(&unused), Ok(file(Some(name), false)));
+        // A non-finite alpha is returned as stored; apply_material ignores it.
+        assert!(alpha(f32::NAN, None, None).unwrap().alpha.is_nan());
 
         let bad = Err(t("nif_material_bad").to_string());
         for version in [0, 3, 20, 21] {
@@ -815,7 +945,7 @@ pub(crate) mod tests {
         for len in 0..end {
             assert_eq!(read_material(&whole[..len]), bad, "{len} bytes");
         }
-        assert_eq!(read_material(&whole[..end]), Ok((expected, false)));
+        assert_eq!(read_material(&whole[..end]), Ok(expected));
     }
 
     const BGSM: &str = "Materials/Synthetic/Triangle.bgsm";
@@ -928,6 +1058,137 @@ pub(crate) mod tests {
             assert_eq!(found, expected);
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The fo4 fixture with these alpha flags, alpha 1 and, without `slot0`, no
+    /// NIF texture.
+    fn fo4_scene(alpha_flags: u16, slot0: bool) -> nif_render::Scene {
+        let mut json = include_str!("../tests/fixtures/nif_render_fo4.json")
+            .replace("\"alpha\":0.5", "\"alpha\":1")
+            .replace(
+                "\"alpha_flags\":4845",
+                &format!("\"alpha_flags\":{alpha_flags}"),
+            );
+        if !slot0 {
+            json = json.replace("textures\\\\synthetic\\\\diffuse.dds", "");
+        }
+        let scene = nif_render::parse(json.as_bytes()).unwrap();
+        let material = &scene.meshes[0].material;
+        assert_eq!((material.alpha_flags, material.alpha), (alpha_flags, 1.0));
+        assert_eq!(scene.meshes[0].diffuse_key().is_some(), slot0);
+        scene
+    }
+
+    #[test]
+    fn fo4_material_alpha_test_and_blend_are_only_added_to_the_nif_settings() {
+        let apply = |flags: u16, slot0: bool, material: MaterialFile| {
+            let mut mesh = fo4_scene(flags, slot0).meshes.remove(0);
+            let mut warnings = Vec::new();
+            apply_material(&mut mesh, &material, &mut warnings);
+            (mesh.material, warnings)
+        };
+        let textured = |blend, test| MaterialFile {
+            blend,
+            test,
+            alpha: 0.5,
+            ..file(Some("textures/synthetic/frommaterial.dds"), false)
+        };
+        // Test greater with the material reference, blending with its factors.
+        let (material, warnings) = apply(0, true, textured(Some(237), Some(128)));
+        assert_eq!(
+            (material.alpha_flags, material.alpha_threshold),
+            (4845, 128)
+        );
+        // A textured shape keeps the NIF alpha.
+        assert_eq!(material.alpha, 1.0);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        // No material test or blend: the NIF flags and threshold stay.
+        let (material, _) = apply(0, true, textured(None, None));
+        assert_eq!((material.alpha_flags, material.alpha_threshold), (0, 42));
+        // A NIF test with function ALWAYS (748, CK SCOL copies) becomes greater.
+        let (material, _) = apply(748, true, textured(None, Some(90)));
+        assert_eq!((material.alpha_flags, material.alpha_threshold), (4844, 90));
+        // A NIF that blends keeps its factors: multiply (ZERO, SRC_COLOR) stays.
+        let (material, _) = apply(67, true, textured(Some(41), None));
+        assert_eq!(material.alpha_flags, 67);
+        // The material never turns off a NIF test or blend.
+        let (material, _) = apply(4845, true, textured(None, None));
+        assert_eq!(material.alpha_flags, 4845);
+        // Factors the renderer approximates get the same warning as NIF ones.
+        let (material, warnings) = apply(0, true, textured(Some(101), None));
+        assert_eq!(material.alpha_flags, 101);
+        assert_eq!(warnings, [tf("nif_block_blend", &[("block", &3)])]);
+
+        // Untextured blended cards take the material alpha, clamped to 0..1.
+        let card = |alpha, blend| MaterialFile {
+            blend,
+            alpha,
+            ..file(None, false)
+        };
+        for (flags, slot0, material, expected) in [
+            (237, false, card(0.68, None), 0.68),
+            (237, false, card(3.0, None), 1.0),
+            (237, false, card(-1.0, None), 0.0),
+            (237, false, card(f32::NAN, None), 1.0),
+            (237, false, card(f32::INFINITY, None), 1.0),
+            // The material's own blend counts.
+            (0, false, card(0.6, Some(237)), 0.6),
+            // Not blended, or textured by the NIF slot 0: the alpha stays.
+            (0, false, card(0.5, None), 1.0),
+            (237, true, card(0.5, None), 1.0),
+        ] {
+            let (result, _) = apply(flags, slot0, material);
+            assert_eq!(result.alpha, expected, "{flags} {slot0}");
+        }
+    }
+
+    #[test]
+    fn fo4_material_alpha_test_cuts_out_and_material_blend_shows_the_background() {
+        let cancel = AtomicBool::new(false);
+        // Texel alpha 10 of 255 on a NIF shape without alpha flags.
+        let draw = |bytes: Vec<u8>| {
+            let (app, root) = fo4_app(&bytes);
+            std::fs::write(
+                root.join("mods/AAA/Textures/Synthetic/FromMaterial.dds"),
+                dds([0, 255, 0, 10]),
+            )
+            .unwrap();
+            let mut model = Model {
+                scene: Arc::new(fo4_scene(0, true)),
+                ..fixture_model()
+            };
+            next_phase(&app, &model)(&mut model, &cancel);
+            next_phase(&app, &model)(&mut model, &cancel);
+            assert_eq!(model.textures.len(), 1);
+            let frame =
+                nif_render::render(&model.scene, Default::default(), &model.textures, &cancel)
+                    .unwrap();
+            std::fs::remove_dir_all(root).unwrap();
+            frame
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| **p != [24, 27, 34, 255])
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        let bgsm = |blend, test| {
+            with_alpha(
+                material(b"BGSM", 2, false, b"Synthetic\\FromMaterial.dds"),
+                1.0,
+                blend,
+                test,
+            )
+        };
+        // Alpha 10 is not greater than 128: every pixel is cut out.
+        assert!(draw(bgsm(Some((6, 7)), Some(128))).is_empty());
+        // Blending alone: green at 10/255 over the background, G at most 36.
+        let blended = draw(bgsm(Some((6, 7)), None));
+        assert!(!blended.is_empty() && blended.iter().all(|p| p[1] <= 36));
+        // Without both the texel is opaque: G is at least 255 * 0.3 light.
+        let opaque = draw(bgsm(None, None));
+        assert!(!opaque.is_empty() && opaque.iter().all(|p| p[1] >= 76));
     }
 
     #[test]
