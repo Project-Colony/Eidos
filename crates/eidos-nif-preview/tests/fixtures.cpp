@@ -78,7 +78,8 @@ int main(int argc, char **argv) {
                                    "lod",
                                    "hidden",
                                    "editor-marker",
-                                   "editor-marker-only"};
+                                   "editor-marker-only",
+                                   "visibility-marker"};
     modes.insert(modes.end(), game.extraModes.begin(), game.extraModes.end());
     for (const auto &mode : modes) {
       // Fallout 3 and Oblivion shaders have no UV transform, and one
@@ -309,8 +310,12 @@ int main(int argc, char **argv) {
         childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(hiddenNode)));
         nif.SetParentNode(makeShape("Under hidden node"), hiddenNodePtr);
       }
-      if (mode == "editor-marker" || mode == "geometry-marker-effect") {
-        auto marker = makeShape("EditorMarker:0");
+      // Fallout 4 names its plant visibility boxes VisibilityEditorMarker:0.
+      if (mode == "editor-marker" || mode == "geometry-marker-effect" ||
+          mode == "visibility-marker") {
+        auto marker =
+            makeShape(mode == "visibility-marker" ? "VisibilityEditorMarker:0"
+                                                  : "EditorMarker:0");
         marker->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(marker, childPtr);
       }

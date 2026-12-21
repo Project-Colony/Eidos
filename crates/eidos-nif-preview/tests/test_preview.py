@@ -295,6 +295,11 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert marked["meshes"] == data["meshes"] and marked["bounds"] == data["bounds"], marked["meshes"]
         warnings = marked["warnings"]
         assert len(warnings) == 1 and warnings[0].endswith("): editor marker is not displayed"), warnings
+        # The word can come later in the name, as in Fallout 4 VisibilityEditorMarker boxes.
+        visibility = run(directory / f"{game}-visibility-marker.nif")
+        assert visibility["meshes"] == data["meshes"] and visibility["bounds"] == data["bounds"], visibility["meshes"]
+        warnings = visibility["warnings"]
+        assert len(warnings) == 1 and warnings[0].endswith("): editor marker is not displayed"), warnings
         marker_only = run(directory / f"{game}-editor-marker-only.nif")
         assert marker_only["meshes"] == [{**data["meshes"][0], "name": "editormarker"}], marker_only["meshes"]
         assert marker_only["bounds"] == data["bounds"], marker_only["bounds"]

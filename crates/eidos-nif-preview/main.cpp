@@ -605,8 +605,9 @@ struct Scene {
           warning(id, "hidden shape was skipped");
         return;
       }
-      // Editor-only geometry, matched ignoring ASCII case.
-      if (strncasecmp(object->name.get().c_str(), "EditorMarker", 12) == 0 &&
+      // Editor-only geometry, matched anywhere in the name ignoring ASCII
+      // case: Fallout 4 also has VisibilityEditorMarker and similar names.
+      if (strcasestr(object->name.get().c_str(), "EditorMarker") &&
           displaySkip(id, "editor marker is not displayed",
                       "editor marker is not hidden"))
         return;
