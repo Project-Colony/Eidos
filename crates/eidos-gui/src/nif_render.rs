@@ -63,6 +63,12 @@ pub(crate) struct Mesh {
     #[serde(skip)]
     diffuse_key: Option<String>,
 }
+impl Mesh {
+    /// Normalized slot 0 path, set by `parse` when the path is usable.
+    pub(crate) fn diffuse_key(&self) -> Option<&str> {
+        self.diffuse_key.as_deref()
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,27 +174,54 @@ fn meshes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Mesh>, D::Er
 }
 
 pub(crate) fn normalize_texture_path(path: &str) -> Result<String, String> {
-    if path.is_empty()
-        || path.len() > 4096
-        || path.chars().any(char::is_control)
-        || path.contains(':')
-    {
+    normalize_data_path(path, "textures")
+}
+
+/// Archive map key of a file under `Data/<root>`, rooted the way OpenMW,
+/// BodySlide and fo76utils do it: a path naming a `root` folder is cut to it
+/// (`Data\Textures\a.dds`, absolute exporter paths), any other relative path
+/// gets `root/` in front. The key is only looked up in the archive map; the
+/// file that opens is the provider's own path, so a cut absolute path reads
+/// nothing outside Data.
+pub(crate) fn normalize_data_path(path: &str, root: &str) -> Result<String, String> {
+    if path.is_empty() || path.len() > 4096 || path.chars().any(char::is_control) {
         return Err(t("nif_bad_texture_path").into());
     }
-    let path = path.replace('\\', "/");
-    if path.starts_with('/') || path.split('/').any(|p| p == "..") {
-        return Err(t("nif_texture_path_relative").into());
-    }
-    let normalized = path
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    let mut parts: Vec<&str> = path
         .split('/')
         .filter(|p| !p.is_empty() && *p != ".")
-        .collect::<Vec<_>>()
-        .join("/")
-        .to_ascii_lowercase();
-    if normalized.is_empty() {
+        .collect();
+    match parts.iter().position(|p| *p == root) {
+        Some(first) => drop(parts.drain(..first)),
+        // Tested on the full string: dropping empty parts hides the slash.
+        None if path.starts_with('/') => return Err(t("nif_texture_path_relative").into()),
+        None => parts.insert(0, root),
+    }
+    if parts.contains(&"..") {
+        return Err(t("nif_texture_path_relative").into());
+    }
+    if parts.iter().any(|p| p.contains(':')) {
+        return Err(t("nif_bad_texture_path").into());
+    }
+    if parts.len() < 2 {
         return Err(t("nif_empty_texture_path").into());
     }
-    Ok(normalized)
+    let mut key = parts.join("/");
+    // Engines load the .dds of a .tga or .bmp name, and only DDS is decoded here.
+    if root == "textures" {
+        if let Some(dot) = key
+            .rfind('.')
+            .filter(|&dot| dot > key.rfind('/').unwrap_or(0))
+        {
+            key.replace_range(dot.., ".dds");
+        }
+    }
+    // Keeps the result idempotent: the root and the extension can add bytes.
+    if key.len() > 4096 {
+        return Err(t("nif_bad_texture_path").into());
+    }
+    Ok(key)
 }
 
 fn finite(values: &[f64]) -> bool {
@@ -706,7 +739,7 @@ mod tests {
             .iter()
             .map(|(key, rgba)| {
                 (
-                    key.to_string(),
+                    normalize_texture_path(key).unwrap(),
                     Texture {
                         width: 1,
                         height: 1,
@@ -909,7 +942,7 @@ mod tests {
         let mut triangle = mesh(0.0, "tiles", 1.0);
         triangle["uvs"] = json!([[-0.25, 1.25], [-0.25, 1.25], [-0.25, 1.25]]);
         let tiles = HashMap::from([(
-            "tiles".into(),
+            "textures/tiles".into(),
             Texture {
                 width: 2,
                 height: 2,
@@ -1084,13 +1117,66 @@ mod tests {
         let scene = parse(&serde_json::to_vec(&bad).unwrap()).unwrap();
         assert!(scene.meshes[0].diffuse_key.is_none());
         assert!(scene.warnings.iter().any(|s| s.contains("omitted")));
-        assert_eq!(
-            normalize_texture_path("Textures\\A/./B.DDS").unwrap(),
-            "textures/a/b.dds"
-        );
-        for path in ["/a.dds", "C:\\a.dds", "..\\a.dds", "a\n.dds", ""] {
-            assert!(normalize_texture_path(path).is_err());
+        let long = "a".repeat(4096 - "textures/".len());
+        for (path, root, key) in [
+            ("Textures\\A/./B.DDS", "textures", "textures/a/b.dds"),
+            (
+                "synthetic\\diffuse.dds",
+                "textures",
+                "textures/synthetic/diffuse.dds",
+            ),
+            ("Data\\Textures\\a.dds", "textures", "textures/a.dds"),
+            (
+                "C:\\Games\\Oblivion\\Data\\Textures\\A.dds",
+                "textures",
+                "textures/a.dds",
+            ),
+            ("\\textures\\a.dds", "textures", "textures/a.dds"),
+            ("..\\Textures\\a.dds", "textures", "textures/a.dds"),
+            (
+                "textures/x/textures/a.dds",
+                "textures",
+                "textures/x/textures/a.dds",
+            ),
+            (
+                "Clutter\\Bucket.TGA",
+                "textures",
+                "textures/clutter/bucket.dds",
+            ),
+            ("a.bmp", "textures", "textures/a.dds"),
+            ("dir.v2/a", "textures", "textures/dir.v2/a"),
+            (&long, "textures", &format!("textures/{long}")),
+            (
+                "Materials\\Armor\\A.BGSM",
+                "materials",
+                "materials/armor/a.bgsm",
+            ),
+            ("armor\\a.bgsm", "materials", "materials/armor/a.bgsm"),
+            (
+                "D:\\Data\\Materials\\a.bgem",
+                "materials",
+                "materials/a.bgem",
+            ),
+            ("a.TGA", "materials", "materials/a.tga"),
+        ] {
+            assert_eq!(normalize_data_path(path, root).unwrap(), key, "{path}");
+            assert_eq!(normalize_data_path(key, root).unwrap(), key, "{key}");
         }
+        for path in [
+            "/a.dds",
+            "C:\\a.dds",
+            "..\\a.dds",
+            "a\n.dds",
+            "",
+            "textures/../a.dds",
+            "Data\\Textures\\",
+            ".",
+            "/",
+            &format!("{long}a"),
+        ] {
+            assert!(normalize_texture_path(path).is_err(), "{path:?}");
+        }
+        assert!(normalize_data_path("/a.bgsm", "materials").is_err());
         assert!(parse(&vec![b' '; MAX_JSON + 1])
             .unwrap_err()
             .contains("64 MiB"));
@@ -1119,29 +1205,38 @@ mod tests {
                 .unwrap_err()
                 .contains("cancelled")
         );
-        for texture in [
-            Texture {
-                width: 4097,
-                height: 1,
-                rgba: vec![],
-            },
-            Texture {
-                width: 1,
-                height: 1,
-                rgba: vec![0; 3],
-            },
+        for (texture, error) in [
+            (
+                Texture {
+                    width: 4097,
+                    height: 1,
+                    rgba: vec![],
+                },
+                "nif_texture_dimensions",
+            ),
+            (
+                Texture {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![0; 3],
+                },
+                "nif_texture_rgba",
+            ),
         ] {
-            assert!(render(
-                &basic,
-                top(),
-                &HashMap::from([("texture".into(), texture)]),
-                &AtomicBool::new(false)
-            )
-            .is_err());
+            assert_eq!(
+                render(
+                    &basic,
+                    top(),
+                    &HashMap::from([("textures/texture.dds".into(), texture)]),
+                    &AtomicBool::new(false)
+                )
+                .unwrap_err(),
+                t(error)
+            );
         }
         let large = HashMap::from([
             (
-                "a".into(),
+                "textures/a.dds".into(),
                 Texture {
                     width: 4096,
                     height: 2049,
@@ -1149,7 +1244,7 @@ mod tests {
                 },
             ),
             (
-                "b".into(),
+                "textures/b.dds".into(),
                 Texture {
                     width: 4096,
                     height: 2049,
@@ -1163,7 +1258,7 @@ mod tests {
         let too_many = (0..=MAX_MESHES)
             .map(|i| {
                 (
-                    format!("texture{i}"),
+                    format!("textures/texture{i}.dds"),
                     Texture {
                         width: 1,
                         height: 1,

@@ -199,17 +199,11 @@ fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>,
         .as_ref()
         .filter(|_| app.archive_completed_epoch == Some(app.archive_epoch.get()));
     for mesh in &model.scene.meshes {
-        let Some(name) = mesh.material.textures.first().filter(|s| !s.is_empty()) else {
+        // `parse` already warned about a slot 0 path it could not key.
+        let Some(key) = mesh.diffuse_key() else {
             continue;
         };
-        let key = match nif_render::normalize_texture_path(name) {
-            Ok(key) => key,
-            Err(error) => {
-                warnings.push(format!("{name}: {error}"));
-                continue;
-            }
-        };
-        if !seen.insert(key.clone()) {
+        if !seen.insert(key) {
             continue;
         }
         // ponytail: 64 diffuse textures per model; raise only with a measured
@@ -219,7 +213,7 @@ fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>,
             break;
         }
         let source = map.ok_or(t("nif_providers_unavailable")).and_then(|map| {
-            let node = map.asset_files.get(&key).ok_or(t("nif_texture_missing"))?;
+            let node = map.asset_files.get(key).ok_or(t("nif_texture_missing"))?;
             if node.precedence_uncertain {
                 warnings.push(tf("nif_provider_uncertain", &[("texture", &key)]));
             }
@@ -227,7 +221,7 @@ fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>,
                 .map_err(|_| t("nif_provider_changed"))
         });
         match source {
-            Ok(source) => requests.push((key, source)),
+            Ok(source) => requests.push((key.to_owned(), source)),
             Err(error) => warnings.push(format!("{key}: {error}")),
         }
     }
