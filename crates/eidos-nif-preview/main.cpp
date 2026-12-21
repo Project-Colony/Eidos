@@ -898,15 +898,19 @@ struct Scene {
                     : shader ? shader->GetAlpha()
                              : 1.0f;
       finite(alpha);
-      if (alpha < 0 || alpha > 1) {
-        // nif.xml allows shader alpha up to 128; shipped files hold 2, 100
-        // and 1.00000119.
+      // nif.xml gives lighting shader alpha 0..128: above 1 keeps texture
+      // alpha opaque longer, and the GUI clamps the per-pixel product.
+      // NiMaterialProperty has no documented range (New Vegas stores 100).
+      const bool lighting =
+          !material && dynamic_cast<BSLightingShaderProperty *>(shader);
+      const float maximum = lighting ? 128.0f : 1.0f;
+      if (alpha < 0 || alpha > maximum) {
         std::ostringstream value;
         value.imbue(std::locale::classic());
         value << std::setprecision(9) << alpha;
-        warning(id, "material alpha " + value.str() +
-                        " is outside 0..1 and was clamped");
-        alpha = alpha < 0 ? 0.0f : 1.0f;
+        warning(id, "material alpha " + value.str() + " is outside 0.." +
+                        (lighting ? "128" : "1") + " and was clamped");
+        alpha = alpha < 0 ? 0.0f : maximum;
       }
       // Fallout 3 and New Vegas fade such shapes in with controllers.
       if (alpha == 0)

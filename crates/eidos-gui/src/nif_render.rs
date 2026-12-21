@@ -306,7 +306,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
         }
         if !mesh.material.alpha.is_finite()
             || mesh.alphas.iter().any(|a| !(0.0..=1.0).contains(a))
-            || !(0.0..=1.0).contains(&mesh.material.alpha)
+            // nif.xml: lighting shader alpha 0..128; pixels clamp the product.
+            || !(0.0..=128.0).contains(&mesh.material.alpha)
             || mesh.material.textures.iter().any(|s| s.len() > 4096)
             || mesh.material.file.len() > 4096
         {
@@ -1109,6 +1110,22 @@ mod tests {
     }
 
     #[test]
+    fn material_alpha_above_one_scales_texture_alpha_before_the_clamp() {
+        let draw = |alpha: f32| {
+            let mut card = mesh(0.0, "decal", alpha);
+            card["material"]["alpha_flags"] = json!(237);
+            let maps = textures(&[("decal", [200, 100, 50, 64])]);
+            let frame = render(&scene(vec![card]), top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        // 64 / 255 * 3.5 = 0.878: source * 0.878 + BACKGROUND * 0.122.
+        assert_eq!(draw(3.5), [179, 91, 48, 255]);
+        assert_ne!(draw(1.0), draw(3.5));
+        // The product is clamped to 1, so 128 draws the texel opaque.
+        assert_eq!(draw(128.0), [200, 100, 50, 255]);
+    }
+
+    #[test]
     fn additive_and_multiply_blend_factors_composite_like_the_engine() {
         let maps = textures(&[
             ("white", [255, 255, 255, 255]),
@@ -1290,9 +1307,16 @@ mod tests {
             bad["meshes"][0][field] = value;
             assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
         }
-        let mut bad = input.clone();
-        bad["meshes"][0]["material"]["alpha"] = json!(-0.1);
-        assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
+        // nif.xml allows lighting shader alpha up to 128.
+        for (alpha, accepted) in [(-0.1, false), (3.5, true), (128.0, true), (128.5, false)] {
+            let mut material = input.clone();
+            material["meshes"][0]["material"]["alpha"] = json!(alpha);
+            assert_eq!(
+                parse(&serde_json::to_vec(&material).unwrap()).is_ok(),
+                accepted,
+                "{alpha}"
+            );
+        }
         let mut bad = input;
         bad["meshes"][0]["material"]["textures"] = json!(["../outside.dds"]);
         let scene = parse(&serde_json::to_vec(&bad).unwrap()).unwrap();

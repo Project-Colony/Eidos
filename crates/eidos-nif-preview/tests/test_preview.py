@@ -240,14 +240,19 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         # Each stored UV value that is NaN, infinite or beyond 1e9 becomes 0;
         # the other value of its pair is kept.
         bad_uvs = run(directory / f"{game}-bad-uvs.nif")
-        near(bad_uvs["meshes"][0]["uvs"], [[0,0.5], [0,0], [0,1]])
+        near(bad_uvs["meshes"][0]["uvs"], [[0,0.5], [0,0], [0.25,0]])
         warnings = bad_uvs["warnings"]
         assert len(warnings) == 1 and warnings[0].endswith(
-            "): 2 of 6 UV values were not finite or beyond 1e9 and were replaced with 0"), warnings
-        # A finite alpha outside 0..1 is clamped, and alpha 0 is explained.
+            "): 3 of 6 UV values were not finite or beyond 1e9 and were replaced with 0"), warnings
+        # BSLightingShaderProperty alpha is kept up to 128 (nif.xml); other
+        # alphas are kept in 0..1. A finite alpha outside its range is
+        # clamped, and alpha 0 is explained.
         zero = "): material alpha is 0; an animation may show this shape"
-        for mode, alpha, expected in [("bad-alpha", 1, ["): material alpha 2 is outside 0..1 and was clamped"]),
-                                      ("negative-alpha", 0, ["): material alpha -0.00332409982 is outside 0..1 and was clamped", zero]),
+        top = 128 if shader == lighting else 1
+        outside = f"is outside 0..{top} and was clamped"
+        for mode, alpha, expected in [("bad-alpha", min(2, top), [f"): material alpha 2 {outside}"] if top == 1 else []),
+                                      ("alpha-129", top, [f"): material alpha 129 {outside}"]),
+                                      ("negative-alpha", 0, [f"): material alpha -0.00332409982 {outside}", zero]),
                                       ("zero-alpha", 0, [zero])]:
             clamped = run(directory / f"{game}-{mode}.nif")
             assert clamped["meshes"][0]["material"]["alpha"] == alpha, (mode, clamped["meshes"][0]["material"])

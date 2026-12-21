@@ -64,6 +64,7 @@ int main(int argc, char **argv) {
                                    "many-vertices",
                                    "output-limit",
                                    "bad-alpha",
+                                   "alpha-129",
                                    "negative-alpha",
                                    "zero-alpha",
                                    "nan-alpha",
@@ -110,11 +111,12 @@ int main(int argc, char **argv) {
       }
       if (mode == "nan-position")
         vertices[0].x = std::numeric_limits<float>::quiet_NaN();
-      // Half-float UVs (Skyrim SE, Fallout 4) store 1e30 as infinity.
+      // Half-float UVs (Skyrim SE, Fallout 4) store 1e30 as infinity. The
+      // third pair is bad in V only, as 64 vanilla Fallout 4 vertices are.
       if (mode == "bad-uvs")
         uvs = {{std::numeric_limits<float>::quiet_NaN(), 0.5f},
                {1e30f, 0},
-               {0, 1}};
+               {0.25f, std::numeric_limits<float>::quiet_NaN()}};
       // Generated normals sum to 3.6e9 here, past the 1e9 limit, while the
       // positions fit a half float.
       if (mode == "no-normals")
@@ -440,6 +442,8 @@ int main(int argc, char **argv) {
         shape->name.get() = std::string("\xc0\x80", 2);
       if (mode == "bad-alpha")
         alphaSource->SetAlpha(2);
+      if (mode == "alpha-129")
+        alphaSource->SetAlpha(129);
       if (mode == "negative-alpha")
         alphaSource->SetAlpha(-0.00332409982f);
       if (mode == "zero-alpha")
