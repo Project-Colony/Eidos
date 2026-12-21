@@ -31,14 +31,15 @@ without a `textures` folder gets `textures/` in front (`Clutter\Bucket.dds`), an
 path with one is cut to its first `textures` folder (`Data\Textures\a.dds`,
 `C:\Games\Oblivion\Data\Textures\a.dds`). Any other extension is replaced by
 `.dds`, because only DDS is decoded and the engines load the `.dds` of a `.tga`
-or `.bmp` name. Paths with `..`, a drive letter left after the cut, or a leading
-`/` and no `textures` folder are rejected with a warning. For Fallout 4 the GUI
-also reads the BGSM or BGEM file named in `material.file`, looked up the same way
-under `materials/` (at most 64 files, 64 KiB each, BGSM/BGEM versions 1 and 2). Its
-first texture replaces slot 0. Its two-sided flag can set `double_sided`, but
-never clears it. A missing or unreadable material leaves the NIF slot 0 in place
-with a warning; a material whose first texture is empty leaves it without one.
-UV transforms, alpha settings and the later texture slots of the material are not
+or `.bmp` name. Paths with `..` or a drive letter left after the cut, or with a
+leading `/` and no `textures` folder, are rejected with a warning. For Fallout 4
+the GUI also reads the BGSM or BGEM file named in `material.file`, looked up the
+same way under `materials/` (the extension is kept; at most 64 files, 64 KiB
+each, BGSM/BGEM versions 1 and 2). Its first texture replaces slot 0. Its
+two-sided flag can set `double_sided`, but never clears it. A missing or
+unreadable material leaves the NIF slot 0 in place with a warning; a material
+whose first texture is empty also keeps the NIF slot 0, with no warning. UV
+transforms, alpha settings and the later texture slots of the material are not
 applied.
 
 `nif-preview-fixtures output-directory` creates synthetic files for Skyrim LE, Skyrim SE, Fallout 3, Fallout 4 and Oblivion; New Vegas uses the Fallout 3 header values. They contain a triangle and synthetic texture and material references, with no redistributed game content. Tests assert fixed world-space coordinates, rather than merely round-tripping parser output. One valid file per game is checked in under `tests/fixtures/`: the generator must reproduce it byte for byte, and the helper output for it must equal `crates/eidos-gui/tests/fixtures/nif_render_<game>.json`. For the Oblivion valid, embedded-texture and strips fixtures, the test also adds up block lengths computed from nif.xml field rules and requires the sum to match the file length, a check that shares no code with nifly.
@@ -93,9 +94,9 @@ Any other version fails with a message that names the value found and lists the 
 
 Meshes retain file/scene traversal order. `block_type` is one of `NiTriShape`, `NiTriStrips`, `BSTriShape`, `BSSegmentedTriShape`, `BSSubIndexTriShape` and `BSMeshLODTriShape`; the GUI rejects any other name, so this list and the allowlist in `crates/eidos-gui/src/nif_render.rs` change together. Strips are returned as a triangle list. Triangle indices are zero-based within each mesh. Positions and normals are in NIF world coordinates, with parent transforms composed in order. Normals use inverse transpose and normalization; mirrored transforms swap the second and third triangle indices. Missing normals are area-weighted from triangles, with a visible warning; unused or degenerate vertices fall back to +Z with another warning. UVs retain NIF orientation with the shader's UV scale/offset applied; only Skyrim and Fallout 4 shaders store them. Missing UVs produce `[]`. No texture is resolved by the helper.
 
-`material.shader` is the class name of the shape's shader. Skyrim and Fallout 4 shapes name it through their shader reference. Fallout 3, New Vegas and Oblivion shapes keep every property in one list; the helper takes the first shader property there other than `NiMaterialProperty`, else the `NiMaterialProperty`, so Oblivion shapes report `NiMaterialProperty`.
+`material.shader` is the class name of the shape's shader. Skyrim and Fallout 4 shapes name it through their shader reference. Fallout 3, New Vegas and Oblivion shapes keep every property in one list; the helper takes the first shader property there other than `NiMaterialProperty`, else the `NiMaterialProperty`, so Oblivion shapes report `NiMaterialProperty`, or `""` without one.
 
-Slot 0 of `material.textures` is the diffuse texture for every game. The helper fills the list from the first source that applies, in the order nifly's `NifFile::GetTextureSlot` uses:
+Slot 0 of `material.textures` is the diffuse texture for every game. The helper fills the list from the first source that applies, in this order:
 
 1. A shader with a texture set: `BSLightingShaderProperty` (Skyrim, Fallout 4), `BSShaderPPLightingProperty` or `Lighting30ShaderProperty` (Fallout 3, New Vegas). Every slot is returned in file order, at most 16. The GUI uses only slot 0.
 2. `BSEffectShaderProperty`: its source texture.
@@ -119,7 +120,7 @@ Supported versions are the ones in the table above, little-endian only. Supporte
 
 Other blocks are reported by block index/type with `unsupported block skipped` and left out. Oblivion shapes with normal maps usually carry an `NiBinaryExtraData` tangent block, and each one adds this warning.
 
-Files from 20.2.0.5 on (Fallout 3 and later) store the size of every block. Unsupported blocks are skipped by that size, and a supported block must parse to exactly its stored size. Oblivion files (20.0.0.4 and 20.0.0.5) have no block sizes. The helper parses every block in order from one stream with nifly's parser for its type, then drops the blocks outside the list above with the same warning. A block type nifly has no parser for fails the whole file (`files before 20.2.0.5 have no block sizes, so it cannot be skipped`). There is no per-block size check on this path: the footer must end exactly at the end of the file, and that is the only framing check. A nifly parser that reads the wrong number of bytes either misreads every later block or fails at the footer.
+Files from 20.2.0.5 on (Fallout 3 and later) store the size of every block. Unsupported blocks are skipped by that size, and a supported block must parse to exactly its stored size. Oblivion files (20.0.0.4 and 20.0.0.5) have no block sizes. The helper parses every block in order from one stream with nifly's parser for its type, then drops the blocks outside the list above with the same warning. A block type nifly has no parser for fails the whole file (`files before 20.2.0.5 have no block sizes, so it cannot be skipped`). There is no per-block size check on this path: the footer must end exactly at the end of the file, and that is the only framing check. A nifly parser that reads the wrong number of bytes shifts every later block; the file then usually fails in a later block or at the footer.
 
 On the Oblivion path every registered nifly parser (collision, controllers, particles, `NiPixelData`) runs on untrusted bytes, and some resize a container from a count in the file before reading any element: `NiPixelData` does this with its face count. Fallout 4 `BSTriShape` does the same with its 32-bit triangle count on the sized path. The 512 MiB address-space limit (`RLIMIT_AS`) and the 10-second CPU limit are what contain these allocations. `tests/test_preview.py` feeds Fallout 4 triangle counts of 0xFFFFFFFF and 80,000,000 and an `NiPixelData` face count of 10,000,000, and expects each to exit nonzero with no output. Do not raise or remove these limits without first bounding those counts in the helper.
 
@@ -135,7 +136,7 @@ Not supported:
 - Textures embedded as `NiPixelData`, and the texture transforms and UV set choice of `NiTexturingProperty`.
 - Properties on parent nodes. Gamebryo applies them to the shapes below; the helper reads only the shape's own properties, so a Fallout 3 or Oblivion shape whose properties sit on a parent `NiNode` renders untextured, single-sided, with alpha 1.
 - Second UV sets: a `BSTriShape` with a second UV layout is an error, and older geometry shows the first set with a warning.
-- Names and texture paths that are not UTF-8, such as cp1252 names in Oblivion or Fallout 3 mod meshes. They fail the whole file.
+- Names and texture paths of displayed shapes that are not UTF-8, such as cp1252 names in Oblivion or Fallout 3 mod meshes. They fail the whole file; node names are not checked.
 
 | Limit | Maximum |
 |---|---:|
