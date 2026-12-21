@@ -148,6 +148,25 @@ def layout(data):
         pos += size
     return blocks, size_table, pos
 
+def splice(data, size_table, block, start, end, new):
+    """Replace data[start:end] inside block and fix its size table entry."""
+    index, _, size = block
+    corrupt = bytearray(data[:start] + new + data[end:])
+    if size_table is not None:
+        struct.pack_into("<I", corrupt, size_table + index * 4, size - (end - start) + len(new))
+    return corrupt
+
+def geometry_data_ref(data, stream, offset):
+    """Offset of the data ref in the NiTriShape block at offset (nif.xml)."""
+    def u32(at):
+        return struct.unpack_from("<I", data, at)[0]
+    pos = offset + 4 + (u32(offset) if stream == 11 else 0)  # inline name or string index
+    pos += 4 + 4 * u32(pos) + 4  # extra data list, controller
+    pos += (2 if stream <= 26 else 4) + 52  # flags, translation, rotation, scale
+    if stream <= 34:
+        pos += 4 + 4 * u32(pos)  # properties
+    return pos + 4  # collision object
+
 def run(path, error=None, memory=None):
     global executions
     executions += 1
@@ -164,6 +183,12 @@ def run(path, error=None, memory=None):
     assert result.returncode == 0, (path, result.stderr)
     assert len(result.stdout) <= 64 * 1024 * 1024
     return json.loads(result.stdout)
+
+def skipped(path, warning):
+    """The file parses, and its only shape is dropped with this warning."""
+    data = run(path)
+    assert data["meshes"] == [] and len(data["warnings"]) == 1, (path, data["warnings"])
+    assert data["warnings"][0].endswith("): " + warning), (path, data["warnings"])
 
 def near(actual, expected, tolerance=0.01):
     assert len(actual) == len(expected), (actual, expected)
@@ -254,6 +279,21 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             corrupt = bytearray(original)
             struct.pack_into("<I", corrupt, offset, value)
             run(write("mutated.nif", corrupt), reason)
+        if block_type == "NiTriShape":
+            # A shape without usable geometry is skipped; the file still parses.
+            data_ref = geometry_data_ref(original, stream, shape_offset)
+            for value in [0, -1]:  # the root NiNode, then no block
+                corrupt = bytearray(original)
+                struct.pack_into("<i", corrupt, data_ref, value)
+                skipped(write("mutated.nif", corrupt),
+                        "geometry data is missing or has the wrong type; the shape was skipped")
+            geometry = blocks["NiTriShapeData"][0]
+            # Group ID, vertex count, keep and compress flags, then has vertices.
+            vertices, = struct.unpack_from("<H", original, geometry[1] + 4)
+            assert original[geometry[1] + 8] == 1
+            no_vertices = splice(original, size_table, geometry, geometry[1] + 8,
+                                 geometry[1] + 9 + vertices * 12, b"\x00")
+            skipped(write("mutated.nif", no_vertices), "shape has no vertex data and was skipped")
         if game == "fo4":
             # nifly sizes the triangle list from the u32 count before reading it,
             # even when the data size is 0 and no triangle follows. Only the
@@ -270,18 +310,19 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             # converts them. Converting them first runs out of memory at 256 MiB.
             strips = (directory / f"{game}-strips.nif").read_bytes()
             strip_blocks, strip_sizes, _ = layout(strips)
-            index, offset, size = strip_blocks["NiTriStripsData"][0]
+            block = strip_blocks["NiTriStripsData"][0]
             # The generated block ends with one strip [0,1,2,3]: strip count,
             # length, has points, points.
             tail = struct.pack("<HHB4H", 1, 4, 1, 0, 1, 2, 3)
-            end = offset + size
+            end = block[1] + block[2]
             assert strips[end - len(tail):end] == tail
             large = (struct.pack("<H500H", 500, *[65000] * 500) + b"\x01" +
                      struct.pack("<4H", 0, 1, 2, 3) * (500 * 65000 // 4))
-            corrupt = bytearray(strips[:end - len(tail)] + large + strips[end:])
-            if strip_sizes is not None:
-                struct.pack_into("<I", corrupt, strip_sizes + index * 4, size - len(tail) + len(large))
-            run(write("mutated.nif", corrupt), "triangle limit", memory=256 * 1024 * 1024)
+            run(write("mutated.nif", splice(strips, strip_sizes, block, end - len(tail), end, large)),
+                "triangle limit", memory=256 * 1024 * 1024)
+            # Strips without points give no triangle list.
+            no_points = splice(strips, strip_sizes, block, end - len(tail), end, struct.pack("<HHB", 1, 4, 0))
+            skipped(write("mutated.nif", no_points), "geometry has no triangle list and was skipped")
         for length in [0, 10, 39, 80, len(original)//2, len(original)-1]:
             run(write("truncated.nif", original[:length]), "NIF")
         run(write("trailing.nif", original + b"\x00"), "trailing")
@@ -304,6 +345,14 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         corrupt = bytearray(ob)
         struct.pack_into("<I", corrupt, at, value)
         run(write("other-game.nif", corrupt), reason)
+    # Oblivion 20.0.0.4 is accepted with user version 11 and 10.
+    corrupt = bytearray(ob)
+    struct.pack_into("<I", corrupt, newline + 1, 0x14000004)
+    for user in [11, 10]:
+        struct.pack_into("<I", corrupt, newline + 6, user)
+        data = run(write("ob-20004.nif", corrupt))
+        assert (data["nif_version"], data["user_version"]) == ("20.0.0.4", user), data
+        assert len(data["meshes"]) == 1, data
     # Oblivion: nifly cuts inline strings at 2048 bytes, a block type without
     # a parser cannot be skipped, and NiPixelData allocates one vector per
     # face before reading any pixel.
