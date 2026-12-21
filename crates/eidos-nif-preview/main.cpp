@@ -560,12 +560,25 @@ struct Scene {
     size_t vertices = 0, triangles = 0, meshes = 0;
     Vector3 minimum, maximum;
     std::vector<bool> seen(blocks.size());
-    bool hideMarkers = true;
-    size_t markers = 0;
-    std::function<void(uint32_t, const MatTransform &, unsigned, bool)> visit;
-    // `marker` is set below an editor marker that the second walk shows.
-    visit = [&](uint32_t id, const MatTransform &parent, unsigned depth,
-                bool marker) {
+    // Display skips leave out editor markers, refraction shapes and
+    // untextured vertex-alpha effect cards. The second walk below turns all
+    // three off when the first one returned no mesh.
+    bool displaySkips = true;
+    size_t displaySkipped = 0;
+    // Returns true when the object is left out.
+    auto displaySkip = [&](uint32_t id, const char *skipped,
+                           const char *shown) {
+      if (displaySkips) {
+        ++displaySkipped;
+        warning(id, skipped);
+        return true;
+      }
+      warning(id, "the file has no other static geometry, so this " +
+                      std::string(shown));
+      return false;
+    };
+    std::function<void(uint32_t, const MatTransform &, unsigned)> visit;
+    visit = [&](uint32_t id, const MatTransform &parent, unsigned depth) {
       require(id < blocks.size(), "NIF root reference is out of bounds");
       require(depth <= MAX_DEPTH, "NIF scene depth limit is 256");
       require(!seen[id],
@@ -583,18 +596,11 @@ struct Scene {
           warning(id, "hidden shape was skipped");
         return;
       }
-      // Editor-only geometry, matched ignoring ASCII case. The second walk
-      // below shows markers when nothing else would be displayed.
-      if (strncasecmp(object->name.get().c_str(), "EditorMarker", 12) == 0) {
-        if (hideMarkers) {
-          ++markers;
-          warning(id, "editor marker is not displayed");
-          return;
-        }
-        warning(id, "the file has no other static geometry, so this editor "
-                    "marker is not hidden");
-        marker = true;
-      }
+      // Editor-only geometry, matched ignoring ASCII case.
+      if (strncasecmp(object->name.get().c_str(), "EditorMarker", 12) == 0 &&
+          displaySkip(id, "editor marker is not displayed",
+                      "editor marker is not hidden"))
+        return;
       auto world = parent.ComposeTransforms(object->transform);
       // Animated nodes can store NaN as their static pose, and some objects
       // have scale 0: there is no static position to draw.
@@ -618,12 +624,12 @@ struct Scene {
           }
           if (node->childRefs.GetSize() > 1)
             warning(id, "only the active switch/LOD child is displayed");
-          visit(active, world, depth + 1, marker);
+          visit(active, world, depth + 1);
           return;
         }
         for (auto child : node->childRefs)
           if (!child.IsEmpty())
-            visit(child.index, world, depth + 1, marker);
+            visit(child.index, world, depth + 1);
         return;
       }
       auto shape = dynamic_cast<NiShape *>(object);
@@ -645,28 +651,28 @@ struct Scene {
       if (bsShader && (bsShader->shaderFlags1 & SLSF1_REFRACTION) &&
           ((dynamic_cast<BSLightingShaderProperty *>(shader) &&
             header.GetVersion().Stream() < 130) ||
-           dynamic_cast<BSShaderPPLightingProperty *>(shader))) {
-        warning(id, "refraction shape is not displayed");
+           dynamic_cast<BSShaderPPLightingProperty *>(shader)) &&
+          displaySkip(id, "refraction shape is not displayed",
+                      "refraction shape is displayed"))
         return;
-      }
       // Untextured effect shapes get their opacity from vertex alpha alone,
       // and vertex colors are not output, so they would be drawn opaque.
       // Fallout 4 BGEM effects take their texture from the material file.
-      // Markers shown by the second walk keep them: many Skyrim markers are
-      // such cards.
       auto alphaProperty =
           shape->HasAlphaProperty()
               ? header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef())
               : property<NiAlphaProperty>(shape);
       auto effect = dynamic_cast<BSEffectShaderProperty *>(shader);
-      if (!marker && effect && effect->sourceTexture.get().empty() &&
+      if (effect && effect->sourceTexture.get().empty() &&
           material_file(shader).empty() && effect->HasVertexAlpha() &&
           shape->HasVertexColors() && alphaProperty &&
-          (alphaProperty->flags & 0x201)) { // blending or alpha test
-        warning(id, "untextured effect shape uses vertex alpha, which is not "
-                    "displayed; the shape was skipped");
+          (alphaProperty->flags & 0x201) && // blending or alpha test
+          displaySkip(id,
+                      "untextured effect shape uses vertex alpha, which is "
+                      "not displayed; the shape was skipped",
+                      "untextured effect shape is displayed without its "
+                      "vertex alpha"))
         return;
-      }
       std::vector<Vector3> positions, normals;
       std::vector<Vector2> uvs;
       std::vector<Triangle> indices;
@@ -873,18 +879,19 @@ struct Scene {
     const auto parseWarnings = warnings.size();
     auto walk = [&] {
       for (auto root : header.GetRootBlockIds())
-        visit(root, identity, 0, false);
+        visit(root, identity, 0);
       for (uint32_t i = 0; i < blocks.size(); ++i)
         if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
           warning(i, "shape is not in the displayed scene and was skipped");
     };
     walk();
-    // Marker-only files still show their markers. A walk that returned no
-    // mesh wrote nothing to out and left the counters at 0, so walk again.
-    if (!meshes && markers) {
+    // A file whose only displayable shapes fall under a display skip still
+    // shows them. A walk that returned no mesh wrote nothing to out and left
+    // the counters at 0, so walk again.
+    if (!meshes && displaySkipped) {
       warnings.resize(parseWarnings);
       seen.assign(seen.size(), false);
-      hideMarkers = false;
+      displaySkips = false;
       walk();
     }
     out << "],\"bounds\":";

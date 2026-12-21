@@ -312,17 +312,32 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             assert card["material"]["textures"] == [source], card["material"]
             bgem = "materials\\synthetic\\trail.bgem" if game == "fo4" else ""
             assert card["material"]["file"] == bgem, card["material"]
-        # The second walk draws a marker even when it is such a card.
-        if game == "sse":
-            marker_card = run(directory / "sse-editor-marker-effect.nif")
-            meshes = marker_card["meshes"]
-            assert [m["name"] for m in meshes] == ["editormarker", "EditorMarker:0"], meshes
-            assert meshes[1]["material"]["shader"] == "BSEffectShaderProperty", meshes[1]["material"]
-            assert max(marker_card["bounds"]["max"]) >= 1000, marker_card["bounds"]
-            warnings = marker_card["warnings"]
-            not_hidden = "): the file has no other static geometry, so this editor marker is not hidden"
-            assert len(warnings) == 3 and warnings[0].endswith(not_hidden), warnings
-            assert warnings[1].endswith(not_hidden) and warnings[2].endswith("): vertex colors are not displayed"), warnings
+        # When the first walk returns no mesh, the second one shows editor
+        # markers, effect cards and refraction shapes together; hidden objects
+        # stay hidden. With other geometry, both are left out.
+        reasons = lambda result: [w.split("): ", 1)[1] for w in result["warnings"]]
+        shown_anyway = "the file has no other static geometry, so this "
+        if game in ("le", "sse"):
+            only = run(directory / f"{game}-marker-effect-only.nif")
+            marker, card = only["meshes"]
+            assert marker == {**data["meshes"][0], "name": "editormarker"}, marker
+            assert card["name"] == "Effect card", card["name"]
+            assert card["material"]["shader"] == "BSEffectShaderProperty", card["material"]
+            assert max(only["bounds"]["max"]) >= 1000, only["bounds"]
+            assert reasons(only) == [shown_anyway + "editor marker is not hidden", "hidden shape was skipped",
+                                     shown_anyway + "untextured effect shape is displayed without its vertex alpha",
+                                     "vertex colors are not displayed",
+                                     "shape is not in the displayed scene and was skipped"], only["warnings"]
+            geometry = run(directory / f"{game}-geometry-marker-effect.nif")
+            assert geometry["meshes"] == data["meshes"] and geometry["bounds"] == data["bounds"], geometry["meshes"]
+            assert reasons(geometry) == ["editor marker is not displayed",
+                                         "untextured effect shape uses vertex alpha, which is not displayed; "
+                                         "the shape was skipped"], geometry["warnings"]
+        if game in ("le", "sse", "fo3"):
+            refraction_only = run(directory / f"{game}-refraction-only.nif")
+            assert refraction_only["meshes"] == data["meshes"], refraction_only["meshes"]
+            assert refraction_only["bounds"] == data["bounds"], refraction_only["bounds"]
+            assert reasons(refraction_only) == [shown_anyway + "refraction shape is displayed"], refraction_only["warnings"]
         # Refraction cards are skipped in Skyrim, Fallout 3 and New Vegas, for
         # both Fallout 3 shader classes. Fallout 4 is not checked yet.
         if game != "ob":

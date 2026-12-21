@@ -19,16 +19,17 @@ int main(int argc, char **argv) {
   const std::vector<Game> games{
       {"le",
        NiVersion::getSK(),
-       {"effect-vertex-alpha", "effect-no-vertex-alpha", "refraction"}},
+       {"effect-vertex-alpha", "effect-no-vertex-alpha", "refraction",
+        "refraction-only", "marker-effect-only", "geometry-marker-effect"}},
       {"sse",
        NiVersion::getSSE(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "effect-no-blend",
-        "effect-textured", "effect-no-colors", "editor-marker-effect",
-        "refraction"}},
+        "effect-textured", "effect-no-colors", "refraction", "refraction-only",
+        "marker-effect-only", "geometry-marker-effect"}},
       {"fo3",
        NiVersion::getFO3(),
        {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented",
-        "refraction"}},
+        "refraction", "refraction-only"}},
       {"fo4",
        NiVersion::getFO4(),
        {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
@@ -274,7 +275,10 @@ int main(int argc, char **argv) {
       nif.SetParentNode(shape, parent);
       if (lod)
         addInactive(parent);
-      if (mode == "hidden") {
+      // Display skips (markers, effect cards, refraction) are turned off when
+      // nothing else would be shown; hidden objects must stay hidden then.
+      const bool markerEffectOnly = mode == "marker-effect-only";
+      if (mode == "hidden" || markerEffectOnly) {
         // The hidden shape's scale 0 must not be reached, and the shape under
         // the hidden node is reported as outside the displayed scene.
         auto ordered = std::make_unique<BSOrderedNode>();
@@ -291,7 +295,7 @@ int main(int argc, char **argv) {
         childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(hiddenNode)));
         nif.SetParentNode(makeShape("Under hidden node"), hiddenNodePtr);
       }
-      if (mode == "editor-marker") {
+      if (mode == "editor-marker" || mode == "geometry-marker-effect") {
         auto marker = makeShape("EditorMarker:0");
         marker->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(marker, childPtr);
@@ -299,13 +303,12 @@ int main(int argc, char **argv) {
       // A far untextured effect card that fades by vertex alpha, as Skyrim
       // projectile trails. Each control drops one condition: no Vertex_Alpha
       // flag, no blending, no vertex colors, a source texture, or a Fallout 4
-      // material name. As an editor marker it is drawn by the second walk.
-      const bool markerCard = mode == "editor-marker-effect";
+      // material name.
       if (mode == "effect-vertex-alpha" || mode == "effect-no-vertex-alpha" ||
           mode == "effect-no-blend" || mode == "effect-bgem-untextured" ||
           mode == "effect-textured" || mode == "effect-no-colors" ||
-          markerCard) {
-        auto card = makeShape(markerCard ? "EditorMarker:0" : "Effect card");
+          markerEffectOnly || mode == "geometry-marker-effect") {
+        auto card = makeShape("Effect card");
         card->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(card, childPtr);
         auto effect = std::make_unique<BSEffectShaderProperty>();
@@ -344,8 +347,16 @@ int main(int argc, char **argv) {
         }
       }
       // Lowercase: the name rule ignores ASCII case.
-      if (mode == "editor-marker-only" || markerCard)
+      if (mode == "editor-marker-only" || markerEffectOnly)
         shape->name.get() = "editormarker";
+      // The golden shape, the only shape of the file, gets the Refraction flag.
+      if (mode == "refraction-only") {
+        auto flagged = dynamic_cast<BSShaderProperty *>(shader);
+        if (fo3)
+          flagged->shaderFlags1 |= F3SF1_REFRACTION;
+        else
+          flagged->shaderFlags1 |= SLSF1_REFRACTION;
+      }
       if (mode == "mirrored")
         shape->transform.scale = -1;
       if (mode == "singular")
