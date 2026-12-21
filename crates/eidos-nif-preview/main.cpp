@@ -560,8 +560,10 @@ struct Scene {
     std::vector<bool> seen(blocks.size());
     bool hideMarkers = true;
     size_t markers = 0;
-    std::function<void(uint32_t, const MatTransform &, unsigned)> visit;
-    visit = [&](uint32_t id, const MatTransform &parent, unsigned depth) {
+    std::function<void(uint32_t, const MatTransform &, unsigned, bool)> visit;
+    // `marker` is set below an editor marker that the second walk shows.
+    visit = [&](uint32_t id, const MatTransform &parent, unsigned depth,
+                bool marker) {
       require(id < blocks.size(), "NIF root reference is out of bounds");
       require(depth <= MAX_DEPTH, "NIF scene depth limit is 256");
       require(!seen[id],
@@ -589,6 +591,7 @@ struct Scene {
         }
         warning(id, "the file has no other static geometry, so this editor "
                     "marker is not hidden");
+        marker = true;
       }
       auto world = parent.ComposeTransforms(object->transform);
       // Animated nodes can store NaN as their static pose, and some objects
@@ -613,12 +616,12 @@ struct Scene {
           }
           if (node->childRefs.GetSize() > 1)
             warning(id, "only the active switch/LOD child is displayed");
-          visit(active, world, depth + 1);
+          visit(active, world, depth + 1, marker);
           return;
         }
         for (auto child : node->childRefs)
           if (!child.IsEmpty())
-            visit(child.index, world, depth + 1);
+            visit(child.index, world, depth + 1, marker);
         return;
       }
       auto shape = dynamic_cast<NiShape *>(object);
@@ -647,12 +650,14 @@ struct Scene {
       // Untextured effect shapes get their opacity from vertex alpha alone,
       // and vertex colors are not output, so they would be drawn opaque.
       // Fallout 4 BGEM effects take their texture from the material file.
+      // Markers shown by the second walk keep them: many Skyrim markers are
+      // such cards.
       auto alphaProperty =
           shape->HasAlphaProperty()
               ? header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef())
               : property<NiAlphaProperty>(shape);
       auto effect = dynamic_cast<BSEffectShaderProperty *>(shader);
-      if (effect && effect->sourceTexture.get().empty() &&
+      if (!marker && effect && effect->sourceTexture.get().empty() &&
           material_file(shader).empty() && effect->HasVertexAlpha() &&
           shape->HasVertexColors() && alphaProperty &&
           (alphaProperty->flags & 0x201)) { // blending or alpha test
@@ -842,7 +847,7 @@ struct Scene {
     const auto parseWarnings = warnings.size();
     auto walk = [&] {
       for (auto root : header.GetRootBlockIds())
-        visit(root, identity, 0);
+        visit(root, identity, 0, false);
       for (uint32_t i = 0; i < blocks.size(); ++i)
         if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
           warning(i, "shape is not in the displayed scene and was skipped");

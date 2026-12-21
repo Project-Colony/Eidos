@@ -23,6 +23,7 @@ int main(int argc, char **argv) {
       {"sse",
        NiVersion::getSSE(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "effect-no-blend",
+        "effect-textured", "effect-no-colors", "editor-marker-effect",
         "refraction"}},
       {"fo3",
        NiVersion::getFO3(),
@@ -281,20 +282,28 @@ int main(int argc, char **argv) {
         nif.SetParentNode(marker, childPtr);
       }
       // A far untextured effect card that fades by vertex alpha, as Skyrim
-      // projectile trails. The controls lack the Vertex_Alpha flag or alpha
-      // blending, or name a Fallout 4 material.
+      // projectile trails. Each control drops one condition: no Vertex_Alpha
+      // flag, no blending, no vertex colors, a source texture, or a Fallout 4
+      // material name. As an editor marker it is drawn by the second walk.
+      const bool markerCard = mode == "editor-marker-effect";
       if (mode == "effect-vertex-alpha" || mode == "effect-no-vertex-alpha" ||
-          mode == "effect-no-blend" || mode == "effect-bgem-untextured") {
-        auto card = makeShape("Effect card");
+          mode == "effect-no-blend" || mode == "effect-bgem-untextured" ||
+          mode == "effect-textured" || mode == "effect-no-colors" ||
+          markerCard) {
+        auto card = makeShape(markerCard ? "EditorMarker:0" : "Effect card");
         card->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(card, childPtr);
         auto effect = std::make_unique<BSEffectShaderProperty>();
         if (fo4)
           effect->name.get() = "materials\\synthetic\\trail.bgem";
+        if (mode == "effect-textured")
+          effect->sourceTexture.get() = "textures\\synthetic\\glow.dds";
         effect->SetVertexAlpha(mode != "effect-no-vertex-alpha");
         card->ShaderPropertyRef()->index = hdr.AddBlock(std::move(effect));
-        nif.SetColorsForShape(
-            card, std::vector<Color4>(vertices.size(), Color4(1, 1, 1, 0.1f)));
+        if (mode != "effect-no-colors")
+          nif.SetColorsForShape(
+              card,
+              std::vector<Color4>(vertices.size(), Color4(1, 1, 1, 0.1f)));
         auto blend = std::make_unique<NiAlphaProperty>();
         blend->flags = mode == "effect-no-blend" ? 0x10EC : 0x10ED;
         card->AlphaPropertyRef()->index = hdr.AddBlock(std::move(blend));
@@ -320,7 +329,7 @@ int main(int argc, char **argv) {
         }
       }
       // Lowercase: the name rule ignores ASCII case.
-      if (mode == "editor-marker-only")
+      if (mode == "editor-marker-only" || markerCard)
         shape->name.get() = "editormarker";
       if (mode == "mirrored")
         shape->transform.scale = -1;

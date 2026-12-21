@@ -273,8 +273,8 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert len(warnings) == 1 and warnings[0].endswith(
             "): the file has no other static geometry, so this editor marker is not hidden"), warnings
         # A far untextured effect card that fades by vertex alpha is skipped.
-        # Without the Vertex_Alpha flag or alpha blending, or with a Fallout 4
-        # BGEM material, it is drawn.
+        # Without the Vertex_Alpha flag, alpha blending or vertex colors, with
+        # a source texture or with a Fallout 4 BGEM material, it is drawn.
         if game in ("le", "sse"):
             card = run(directory / f"{game}-effect-vertex-alpha.nif")
             assert card["meshes"] == data["meshes"] and card["bounds"] == data["bounds"], card["meshes"]
@@ -282,7 +282,8 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             assert len(warnings) == 1 and warnings[0].endswith(
                 f"({block_type}): untextured effect shape uses vertex alpha, which is not displayed; "
                 "the shape was skipped"), warnings
-        controls = {"le": ["effect-no-vertex-alpha"], "sse": ["effect-no-vertex-alpha", "effect-no-blend"],
+        controls = {"le": ["effect-no-vertex-alpha"],
+                    "sse": ["effect-no-vertex-alpha", "effect-no-blend", "effect-textured", "effect-no-colors"],
                     "fo4": ["effect-bgem-untextured"]}
         for control in controls.get(game, []):
             shown = run(directory / f"{game}-{control}.nif")
@@ -290,9 +291,21 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             assert golden == data["meshes"][0] and card["name"] == "Effect card", shown["meshes"]
             assert max(shown["bounds"]["max"]) >= 1000, shown["bounds"]
             assert card["material"]["shader"] == "BSEffectShaderProperty", card["material"]
-            assert card["material"]["textures"] == [""], card["material"]
+            source = "textures\\synthetic\\glow.dds" if control == "effect-textured" else ""
+            assert card["material"]["textures"] == [source], card["material"]
             bgem = "materials\\synthetic\\trail.bgem" if game == "fo4" else ""
             assert card["material"]["file"] == bgem, card["material"]
+        # The second walk draws a marker even when it is such a card.
+        if game == "sse":
+            marker_card = run(directory / "sse-editor-marker-effect.nif")
+            meshes = marker_card["meshes"]
+            assert [m["name"] for m in meshes] == ["editormarker", "EditorMarker:0"], meshes
+            assert meshes[1]["material"]["shader"] == "BSEffectShaderProperty", meshes[1]["material"]
+            assert max(marker_card["bounds"]["max"]) >= 1000, marker_card["bounds"]
+            warnings = marker_card["warnings"]
+            not_hidden = "): the file has no other static geometry, so this editor marker is not hidden"
+            assert len(warnings) == 3 and warnings[0].endswith(not_hidden), warnings
+            assert warnings[1].endswith(not_hidden) and warnings[2].endswith("): vertex colors are not displayed"), warnings
         # Refraction cards are skipped in Skyrim, Fallout 3 and New Vegas, for
         # both Fallout 3 shader classes. Fallout 4 is not checked yet.
         if game != "ob":
