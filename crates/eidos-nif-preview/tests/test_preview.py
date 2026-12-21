@@ -358,9 +358,11 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                 assert len(warnings) == (2 if game == "fo3" else 1), warnings
                 assert all(w.endswith("): refraction shape is not displayed") for w in warnings), warnings
         # Fallout 3 and New Vegas return the vertex alpha of a shape whose
-        # shader sets Vertex_Alpha, with NaN and 2 as 1. Without the flag, and
-        # in Skyrim with the same flag and colors, alphas stay empty.
-        vertex_alpha = {"fo3": [("vertex-alpha", [0.25, 1, 1]), ("vertex-alpha-no-flag", [])],
+        # shader sets Vertex_Alpha, with NaN and 2 as 1 and -1 and -inf as 0.
+        # Without the flag, and in Skyrim with the same flag and colors,
+        # alphas stay empty.
+        vertex_alpha = {"fo3": [("vertex-alpha", [0.25, 1, 1]), ("vertex-alpha-negative", [0, 0.5, 0]),
+                                ("vertex-alpha-no-flag", [])],
                         "le": [("vertex-alpha", [])], "sse": [("vertex-alpha", [])]}
         for mode, alphas in vertex_alpha.get(game, []):
             faded = run(directory / f"{game}-{mode}.nif")

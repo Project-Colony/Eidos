@@ -31,8 +31,8 @@ int main(int argc, char **argv) {
       {"fo3",
        NiVersion::getFO3(),
        {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented",
-        "refraction", "refraction-only", "vertex-alpha",
-        "vertex-alpha-no-flag"}},
+        "refraction", "refraction-only", "vertex-alpha", "vertex-alpha-no-flag",
+        "vertex-alpha-negative"}},
       {"fo4",
        NiVersion::getFO4(),
        {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
@@ -181,12 +181,13 @@ int main(int argc, char **argv) {
       };
       NiShader *shader = nullptr;
       // An untextured Fallout 3 shadow card that fades by vertex alpha.
-      const bool vertexAlpha =
-          mode == "vertex-alpha" || mode == "vertex-alpha-no-flag";
+      const bool vertexAlpha = mode == "vertex-alpha" ||
+                               mode == "vertex-alpha-no-flag" ||
+                               mode == "vertex-alpha-negative";
       if (fo3 && (mode == "nolighting" || vertexAlpha)) {
         auto noLighting = std::make_unique<BSShaderNoLightingProperty>();
         if (vertexAlpha)
-          noLighting->SetVertexAlpha(mode == "vertex-alpha");
+          noLighting->SetVertexAlpha(mode != "vertex-alpha-no-flag");
         else
           noLighting->baseTexture.get() = "textures\\synthetic\\diffuse.dds";
         shader = addProperty(std::move(noLighting));
@@ -373,15 +374,22 @@ int main(int argc, char **argv) {
         else
           flagged->shaderFlags1 |= SLSF1_REFRACTION;
       }
-      // NaN and 2 must come out as 1. Skyrim gets the same flag and colors
-      // and must output no alphas; LE stores them in NiTriShapeData too.
+      // NaN and 2 must come out as 1, -1 and -inf as 0. Skyrim gets the same
+      // flag and colors and must output no alphas; LE stores them in
+      // NiTriShapeData too.
       if (vertexAlpha) {
         if (!fo3)
           dynamic_cast<BSShaderProperty *>(shader)->SetVertexAlpha(true);
-        nif.SetColorsForShape(
-            shape, {Color4(0, 0, 0, 0.25f),
-                    Color4(0, 0, 0, std::numeric_limits<float>::quiet_NaN()),
-                    Color4(0, 0, 0, 2)});
+        if (mode == "vertex-alpha-negative")
+          nif.SetColorsForShape(
+              shape,
+              {Color4(0, 0, 0, -1), Color4(0, 0, 0, 0.5f),
+               Color4(0, 0, 0, -std::numeric_limits<float>::infinity())});
+        else
+          nif.SetColorsForShape(
+              shape, {Color4(0, 0, 0, 0.25f),
+                      Color4(0, 0, 0, std::numeric_limits<float>::quiet_NaN()),
+                      Color4(0, 0, 0, 2)});
       }
       if (mode == "mirrored")
         shape->transform.scale = -1;
