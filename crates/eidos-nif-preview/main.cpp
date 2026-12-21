@@ -601,15 +601,18 @@ struct Scene {
           displaySkip(id, "editor marker is not displayed",
                       "editor marker is not hidden"))
         return;
-      auto world = parent.ComposeTransforms(object->transform);
       // Animated nodes can store NaN as their static pose, and some objects
-      // have scale 0: there is no static position to draw.
-      if (!usable(object->transform) || !usable(world)) {
+      // have scale 0: there is no static position to draw. A local component
+      // above 1e9 stays an error even when the composed transform overflows.
+      const bool localUsable = usable(object->transform);
+      if (localUsable)
+        normal_matrix(object->transform);
+      auto world = parent.ComposeTransforms(object->transform);
+      if (!localUsable || !usable(world)) {
         warning(id, "transform is not finite or has zero scale; this object "
                     "and everything below it were skipped");
         return;
       }
-      normal_matrix(object->transform);
       auto normalTransform = normal_matrix(world);
       if (auto node = dynamic_cast<NiNode *>(object)) {
         if (auto switchNode = dynamic_cast<NiSwitchNode *>(node)) {

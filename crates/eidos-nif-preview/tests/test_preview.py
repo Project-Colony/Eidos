@@ -371,15 +371,17 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             if game == "fo3":
                 assert shape["material"]["shader"] == "BSShaderNoLightingProperty", shape["material"]
                 assert shape["material"]["textures"] == [""], shape["material"]
-        # A NaN, zero-scale or non-invertible transform skips the object and
-        # everything below it. The NaN sits on the parent node of the shape.
+        # A NaN, zero-scale or non-invertible transform, local or composed,
+        # skips the object and everything below it. The NaN sits on the parent
+        # node of the shape; tiny-composed-scale has usable local scales whose
+        # product is below 1e-12.
         transform = " transform is not finite or has zero scale; this object and everything below it were skipped"
         nan = run(directory / f"{game}-nan.nif")
         assert not nan["meshes"] and nan["bounds"] is None
         warnings = nan["warnings"]
         assert len(warnings) == 2 and warnings[0].endswith("(NiNode):" + transform), warnings
         assert warnings[1].endswith(hidden), warnings
-        for mode in ["singular", "singular-rotation"]:
+        for mode in ["singular", "singular-rotation", "tiny-composed-scale"]:
             skipped(directory / f"{game}-{mode}.nif", transform.lstrip())
         if property_list:
             # Draw mode 1 (counterclockwise only) is one-sided.
@@ -442,7 +444,10 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         errors = [("bad-index","triangle"), ("nan-position","finite"), ("cycle","cycle"),
                   ("dangling","reference"), ("deep","depth"),
                   ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
-                  ("bad-utf8","UTF-8"), ("nan-alpha","finite")]
+                  ("bad-utf8","UTF-8"), ("nan-alpha","finite"),
+                  # A local scale above 1e9 fails even though the composed
+                  # scale overflows to infinity, which would only be skipped.
+                  ("huge-scale","geometry component limit is 1e9")]
         # The stored UV replacement runs before the shader UV transform, so a
         # nonfinite UV scale stays an error.
         if not property_list:

@@ -57,6 +57,8 @@ int main(int argc, char **argv) {
                                    "no-normals",
                                    "singular",
                                    "singular-rotation",
+                                   "tiny-composed-scale",
+                                   "huge-scale",
                                    "shear",
                                    "deep",
                                    "many-vertices",
@@ -387,6 +389,14 @@ int main(int argc, char **argv) {
         shape->transform.scale = 0;
       if (mode == "singular-rotation")
         shape->transform.rotation = Matrix3(1, 0, 0, 0, 1, 0, 0, 0, 0);
+      // Each local scale is usable; the composed one (2e-14) is not.
+      if (mode == "tiny-composed-scale") {
+        childPtr->transform.scale = 1e-7f;
+        shape->transform.scale = 1e-7f;
+      }
+      // Above the 1e9 limit, and infinite once the root scale 2 is applied.
+      if (mode == "huge-scale")
+        shape->transform.scale = 3e38f;
       if (mode == "shear") {
         root->transform.Clear();
         childPtr->transform.Clear();
