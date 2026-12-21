@@ -68,6 +68,8 @@ pub(crate) struct Mesh {
     diffuse_key: Option<String>,
     #[serde(skip)]
     material_key: Option<String>,
+    #[serde(skip)]
+    palette: Option<(String, f32)>,
 }
 impl Mesh {
     /// Normalized slot 0 path, set by `parse` when the path is usable.
@@ -81,6 +83,16 @@ impl Mesh {
     /// Normalized `materials/...` key of `material.file`, set by `parse`.
     pub(crate) fn material_key(&self) -> Option<&str> {
         self.material_key.as_deref()
+    }
+    /// Normalized gradient key and palette scale of a Fallout 4 BGSM with
+    /// GrayscaleToPaletteColor, set from the material file.
+    pub(crate) fn palette(&self) -> Option<(&str, f32)> {
+        self.palette
+            .as_ref()
+            .map(|(key, scale)| (key.as_str(), *scale))
+    }
+    pub(crate) fn set_palette(&mut self, key: String, scale: f32) {
+        self.palette = Some((key, scale));
     }
 }
 
@@ -507,6 +519,25 @@ fn sample(texture: &Texture, uv: [f64; 2]) -> [u8; 4] {
     ]
 }
 
+/// Greyscale-to-palette colour (Fallout 4 BGSM, as NifSkope's fo4_default.frag):
+/// the texel's green picks the gradient column, the palette scale its row. Both
+/// clamp to the edge, where `sample` would wrap scale 1.0 to row 0. The texel
+/// alpha is kept, so the alpha test and blending do not change.
+// shortcut: vertex colour R row offset (NifSkope: scale - (1 - R)) is not in the
+// protocol, taken as 1; 607 shapes in 416 files have mean R < 0.9.
+fn palette_color(gradient: &Texture, scale: f32, texel: [u8; 4]) -> [u8; 4] {
+    let at = |t: f32, n: u32| ((t.clamp(0.0, 1.0) * n as f32) as usize).min(n as usize - 1);
+    let i = (at(scale, gradient.height) * gradient.width as usize
+        + at(texel[1] as f32 / 255.0, gradient.width))
+        * 4;
+    [
+        gradient.rgba[i],
+        gradient.rgba[i + 1],
+        gradient.rgba[i + 2],
+        texel[3],
+    ]
+}
+
 pub(crate) fn render(
     scene: &Scene,
     view: View,
@@ -659,6 +690,10 @@ pub(crate) fn render(
             .as_ref()
             .and_then(|k| textures.get(k))
             .filter(|_| !mesh.uvs.is_empty());
+        let palette = mesh
+            .palette
+            .as_ref()
+            .and_then(|(key, scale)| Some((textures.get(key)?, *scale)));
         let v = triangle
             .indices
             .map(|i| vertices[triangle.mesh][i as usize]);
@@ -695,7 +730,12 @@ pub(crate) fn render(
                     continue;
                 }
                 let uv = std::array::from_fn(|axis| (0..3).map(|i| w[i] * v[i].uv[axis]).sum());
-                let color = texture.map_or([160, 168, 180, 255], |texture| sample(texture, uv));
+                let color = texture.map_or([160, 168, 180, 255], |texture| {
+                    let texel = sample(texture, uv);
+                    palette.map_or(texel, |(gradient, scale)| {
+                        palette_color(gradient, scale, texel)
+                    })
+                });
                 let vertex_alpha = (0..3).map(|i| w[i] * v[i].alpha as f64).sum::<f64>() as f32;
                 let alpha =
                     (color[3] as f32 / 255.0 * material.alpha * vertex_alpha).clamp(0.0, 1.0);
@@ -1123,6 +1163,59 @@ mod tests {
         assert_ne!(draw(1.0), draw(3.5));
         // The product is clamped to 1, so 128 draws the texel opaque.
         assert_eq!(draw(128.0), [200, 100, 50, 255]);
+    }
+
+    #[test]
+    fn palette_gradient_colors_the_texel_by_its_green_and_the_scale() {
+        // Columns follow the texel's green, rows the scale: (0,0) blue, (1,0)
+        // green, (0,1) black, (1,1) red.
+        let draw = |texel: [u8; 4], flags: u16, scale: Option<f32>, gradient: bool| {
+            let mut card = mesh(0.0, "remap", 1.0);
+            card["material"]["alpha_flags"] = json!(flags);
+            let mut scene = scene(vec![card]);
+            if let Some(scale) = scale {
+                scene.meshes[0].set_palette("textures/grad.dds".into(), scale);
+            }
+            let mut maps = textures(&[("remap", texel)]);
+            if gradient {
+                let rgba = [
+                    [0, 0, 255, 255],
+                    [0, 255, 0, 255],
+                    [0, 0, 0, 255],
+                    [255, 0, 0, 255],
+                ];
+                maps.insert(
+                    "textures/grad.dds".into(),
+                    Texture {
+                        width: 2,
+                        height: 2,
+                        rgba: rgba.concat(),
+                    },
+                );
+            }
+            let frame = render(&scene, top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        let remap = [200, 255, 40, 255];
+        // Scale 1.0 reads the last row; wrapping would read row 0 (green).
+        assert_eq!(draw(remap, 0, Some(1.0), true), [255, 0, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(1.5), true), [255, 0, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(0.25), true), [0, 255, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(-1.0), true), [0, 255, 0, 255]);
+        assert_eq!(draw([200, 0, 40, 255], 0, Some(1.0), true), [0, 0, 0, 255]);
+        // Green 127 / 255 falls in column 0, 128 / 255 in column 1.
+        assert_eq!(draw([0, 127, 0, 255], 0, Some(0.0), true), [0, 0, 255, 255]);
+        assert_eq!(draw([0, 128, 0, 255], 0, Some(0.0), true), [0, 255, 0, 255]);
+        // The texel alpha still decides the test (greater than 127).
+        let test = 0x200 | 4 << 10;
+        assert_eq!(draw([200, 255, 40, 0], test, Some(1.0), true), BACKGROUND);
+        assert_eq!(
+            draw([200, 255, 40, 200], test, Some(1.0), true),
+            [255, 0, 0, 255]
+        );
+        // A missing gradient or no palette keeps the remap colour.
+        assert_eq!(draw(remap, 0, Some(1.0), false), remap);
+        assert_eq!(draw(remap, 0, None, true), remap);
     }
 
     #[test]

@@ -24,8 +24,8 @@ destination factors for alpha blending (SRC_ALPHA/INV_SRC_ALPHA), additive glows
 (SRC_ALPHA/ONE and ONE/ONE) and multiply cards (ZERO/SRC_COLOR and
 DEST_COLOR/ZERO). Any other pair is drawn with alpha blending and a warning. A
 blended pixel whose alpha is 0 is not drawn, whatever the factors. Normal maps
-and material effects are not evaluated. At most 64 diffuse textures are
-attempted, within 256 MiB of input and 64 MiB of decoded pixels. Each texture is drawn from its first mip of at most
+and material effects are not evaluated. At most 64 textures (diffuse first, then
+Fallout 4 palette gradients) are attempted, within 256 MiB of input and 64 MiB of decoded pixels. Each texture is drawn from its first mip of at most
 1024 pixels when the file has one, so a 4K texture with a mip chain takes 4 MiB of
 that budget. A texture whose smallest mip is still larger than 4096 pixels is
 reported unsupported. Cube/array diffuse textures are unsupported.
@@ -59,8 +59,20 @@ glass with an empty first string, takes the material alpha (byte 28) clamped to
 0..1: the counter glass of `workshopvendorcounterbar03.nif`
 (`genericexteriorglass01.bgem`) is drawn at 0.6 and shows the shelves behind it. Neon and glow
 cards get their color from the BGEM base color, which is not read, so they stay
-grey. UV transforms, the material alpha of textured shapes and the later
-texture slots of the material are not applied.
+grey. A BGSM with GrayscaleToPaletteColor (byte 62) colors its diffuse through
+the gradient in its fourth texture slot, as NifSkope does: the texel's green
+picks the gradient column and the material's palette scale (the float 5 bytes
+before the end of the file) picks the row, clamped to the edges. The gradient
+path is keyed like slot 0. The texel alpha is kept, so the alpha test and
+blending do not change. In vanilla Fallout 4 about 5400 shapes in about 3620
+files use one, such as the brick of `bldgmetal2story1x1cornercoma.nif`
+(`bricksfactory01.bgsm`, `Bricks01Grad01.dds` at scale 0.35). A missing
+gradient leaves the diffuse drawn as stored, with the missing-texture warning,
+and a gradient path that cannot be keyed drops only the palette, with a
+warning. Vertex color does not shift the row (NifSkope subtracts 1 minus vertex
+red from the scale). BGEM palettes and palette shapes without a material file
+are not shown. UV transforms, the material alpha of textured shapes and the
+other texture slots of the material are not applied.
 
 `nif-preview-fixtures output-directory` creates synthetic files for Skyrim LE, Skyrim SE, Fallout 3, Fallout 4 and Oblivion; New Vegas uses the Fallout 3 header values. They contain a triangle and synthetic texture and material references, with no redistributed game content. Tests assert fixed world-space coordinates, rather than merely round-tripping parser output. One valid file per game is checked in under `tests/fixtures/`: the generator must reproduce it byte for byte, and the helper output for it must equal `crates/eidos-gui/tests/fixtures/nif_render_<game>.json`. For the Oblivion valid, embedded-texture and strips fixtures, the test also adds up block lengths computed from nif.xml field rules and requires the sum to match the file length, a check that shares no code with nifly.
 

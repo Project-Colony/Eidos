@@ -228,7 +228,8 @@ fn load_textures(
 /// Reads each BGSM/BGEM file and applies it to the meshes that name it. A
 /// missing or unreadable material keeps the NIF slot 0 key and alpha settings.
 // shortcut: BGSM UV offset/scale, the material alpha of textured shapes and the
-// later texture slots are not applied; upgrade if real files show wrong tiling.
+// later texture slots other than the palette gradient are not applied; upgrade if
+// real files show wrong tiling.
 fn apply_materials(
     model: &mut Model,
     requests: Vec<(String, ProviderSource)>,
@@ -248,6 +249,13 @@ fn apply_materials(
                 .diffuse
                 .map(|path| nif_render::normalize_texture_path(&path))
                 .transpose()?;
+            // A bad gradient path costs only the palette.
+            material.palette = material.palette.take().and_then(|(path, scale)| {
+                nif_render::normalize_texture_path(&path)
+                    .map_err(|error| warnings.push(format!("{key}: {error}")))
+                    .ok()
+                    .map(|gradient| (gradient, scale))
+            });
             Ok(material)
         });
         match result {
@@ -280,6 +288,8 @@ struct MaterialFile {
     /// Alpha test reference when the material tests.
     test: Option<u8>,
     alpha: f32,
+    /// Gradient path and palette scale of a BGSM with GrayscaleToPaletteColor.
+    palette: Option<(String, f32)>,
 }
 
 /// Fallout 4 material, version 1 or 2. Fixed fields fill bytes 0..63; the
@@ -321,7 +331,37 @@ fn read_material(bytes: &[u8]) -> Result<MaterialFile, String> {
         blend,
         test: (bytes[42] != 0).then_some(bytes[41]),
         alpha: f32::from_bits(u32_at(28).ok_or_else(bad)?),
+        // Byte 62 is GrayscaleToPaletteColor. BGEM files order their strings
+        // differently, so only BGSM palettes are read.
+        palette: if bytes[..4] == *b"BGSM" && bytes[62] != 0 {
+            read_palette(bytes)
+        } else {
+            None
+        },
     })
+}
+
+/// Gradient path (the 4th string, after diffuse, normal and smooth/spec) and
+/// palette scale of a BGSM. Any failure gives `None`, which costs only the palette.
+// shortcut: scale read from the v1/v2 tail (GrayscaleToPaletteScale, then one bool;
+// forward walk equals tail in 8911/8911 vanilla BGSM); walk the layout if padded
+// files show up.
+fn read_palette(bytes: &[u8]) -> Option<(String, f32)> {
+    // Same rule as the first string: the bytes must already be in the file.
+    let (mut at, mut text) = (63usize, &[][..]);
+    for _ in 0..4 {
+        let start = at.checked_add(4)?;
+        let length = u32::from_le_bytes(bytes.get(at..start)?.try_into().ok()?);
+        at = start.checked_add(length as usize)?;
+        text = bytes.get(start..at)?;
+    }
+    let path = text.split(|&b| b == 0).next()?;
+    let path = std::str::from_utf8(path)
+        .ok()
+        .filter(|path| !path.is_empty())?;
+    let tail = bytes.len().checked_sub(5).filter(|&tail| tail >= at)?;
+    let scale = f32::from_le_bytes(bytes[tail..tail + 4].try_into().ok()?);
+    scale.is_finite().then(|| (path.to_owned(), scale))
 }
 
 /// Applies a material to one mesh that names it. It only adds: the material can
@@ -334,6 +374,9 @@ fn apply_material(
 ) {
     if let Some(diffuse) = &material.diffuse {
         mesh.set_diffuse_key(diffuse.clone());
+    }
+    if let Some((gradient, scale)) = &material.palette {
+        mesh.set_palette(gradient.clone(), *scale);
     }
     let (block, untextured) = (mesh.block, mesh.diffuse_key().is_none());
     let nif = &mut mesh.material;
@@ -361,8 +404,14 @@ fn apply_material(
 }
 
 fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>, Vec<String>) {
-    // `parse` already warned about a slot 0 path it could not key.
-    let keys = model.scene.meshes.iter().filter_map(|m| m.diffuse_key());
+    // `parse` already warned about a slot 0 path it could not key. Gradients come
+    // after every diffuse texture, which keeps priority under the 64-file cap.
+    let meshes = &model.scene.meshes;
+    let keys = meshes.iter().filter_map(|m| m.diffuse_key()).chain(
+        meshes
+            .iter()
+            .filter_map(|m| m.palette().map(|(gradient, _)| gradient)),
+    );
     provider_requests(app, keys, t("nif_texture_missing"), t("nif_texture_cap"))
 }
 
@@ -859,6 +908,7 @@ pub(crate) mod tests {
             blend: None,
             test: None,
             alpha: 1.0,
+            palette: None,
         }
     }
 
@@ -947,6 +997,61 @@ pub(crate) mod tests {
             assert_eq!(read_material(&whole[..len]), bad, "{len} bytes");
         }
         assert_eq!(read_material(&whole[..end]), Ok(expected));
+    }
+
+    /// A BGSM or BGEM with GrayscaleToPaletteColor (byte 62): diffuse, normal,
+    /// smooth/spec and `gradient`, then the palette scale and one bool.
+    fn palette_material(magic: &[u8; 4], gradient: &[u8], scale: f32) -> Vec<u8> {
+        let mut bytes = material(magic, 2, false, b"Synthetic\\FromMaterial.dds");
+        bytes[62] = 1;
+        for text in [b"Synthetic\\Specular.dds".as_slice(), gradient] {
+            bytes.extend((text.len() as u32 + 1).to_le_bytes());
+            bytes.extend(text);
+            bytes.push(0);
+        }
+        bytes.extend(scale.to_le_bytes());
+        bytes.push(0);
+        bytes
+    }
+
+    #[test]
+    fn material_reader_returns_the_bgsm_palette_and_drops_only_it_when_unusable() {
+        let plain = file(Some("Synthetic\\FromMaterial.dds"), false);
+        let read = |bytes: &[u8]| read_material(bytes).unwrap();
+        let bytes = palette_material(b"BGSM", b"Synthetic\\Grad.dds", 0.25);
+        let palette = |path: &str, scale| MaterialFile {
+            palette: Some((path.into(), scale)),
+            ..file(Some("Synthetic\\FromMaterial.dds"), false)
+        };
+        assert_eq!(read(&bytes), palette("Synthetic\\Grad.dds", 0.25));
+        // The scale is returned as stored; the renderer clamps the row.
+        let wide = palette_material(b"BGSM", b"Grad.dds\0junk", 1.5);
+        assert_eq!(read(&wide), palette("Grad.dds", 1.5));
+        // Byte 62 clear, a BGEM (other string order) or only two strings: no palette.
+        let mut off = bytes.clone();
+        off[62] = 0;
+        assert_eq!(read(&off), plain);
+        let bgem = palette_material(b"BGEM", b"Synthetic\\Grad.dds", 0.25);
+        assert_eq!(read(&bgem).palette, None);
+        let mut two = material(b"BGSM", 2, false, b"Synthetic\\FromMaterial.dds");
+        two[62] = 1;
+        assert_eq!(read(&two), plain);
+        // A cut 3rd or 4th string or a tail shorter than 5 bytes keeps the diffuse.
+        let third = 67 + 27 + 4 + 21;
+        for len in third..bytes.len() {
+            assert_eq!(read(&bytes[..len]), plain, "{len} bytes");
+        }
+        // Not finite, empty, not UTF-8 or longer than the file: no palette.
+        for scale in [f32::NAN, f32::INFINITY] {
+            assert_eq!(read(&palette_material(b"BGSM", b"Grad.dds", scale)), plain);
+        }
+        for gradient in [b"".as_slice(), b"\xff.dds"] {
+            assert_eq!(read(&palette_material(b"BGSM", gradient, 0.25)), plain);
+        }
+        let mut huge = bytes.clone();
+        let fourth = third + 4 + 23;
+        huge[fourth..fourth + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(read(&huge), plain);
     }
 
     const BGSM: &str = "Materials/Synthetic/Triangle.bgsm";
@@ -1203,6 +1308,74 @@ pub(crate) mod tests {
         // Without both the texel is opaque: G is at least 255 * 0.3 light.
         let opaque = draw(bgsm(None, None));
         assert!(!opaque.is_empty() && opaque.iter().all(|p| p[1] >= 76));
+    }
+
+    #[test]
+    fn fo4_palette_material_colors_its_diffuse_through_the_gradient() {
+        let cancel = AtomicBool::new(false);
+        let grad = "textures/synthetic/grad.dds";
+        // The material diffuse is green; the gradient file, when present, is blue.
+        let draw = |gradient: &[u8], present: bool| {
+            let (mut app, root) = fo4_app(&palette_material(b"BGSM", gradient, 0.25));
+            let path = root.join("mods/AAA/Textures/Synthetic/Grad.dds");
+            if present {
+                std::fs::write(&path, dds([0, 0, 255, 255])).unwrap();
+                loose_map(&mut app);
+            }
+            let mut model = Model {
+                scene: Arc::new(fo4_scene(0, true)),
+                ..fixture_model()
+            };
+            next_phase(&app, &model)(&mut model, &cancel);
+            let keys: Vec<_> = texture_requests(&app, &model)
+                .0
+                .into_iter()
+                .map(|(key, _)| key)
+                .collect();
+            next_phase(&app, &model)(&mut model, &cancel);
+            let frame =
+                nif_render::render(&model.scene, Default::default(), &model.textures, &cancel)
+                    .unwrap();
+            let drawn: Vec<_> = frame
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|p| **p != [24, 27, 34, 255])
+                .copied()
+                .collect();
+            assert!(!drawn.is_empty());
+            let read = model.dependencies.iter().any(|(p, _)| *p == path);
+            std::fs::remove_dir_all(root).unwrap();
+            (model, keys, drawn, read)
+        };
+        // An absolute exporter path is cut to its textures folder, like slot 0.
+        let absolute = b"C:\\Projects\\Fallout4\\Build\\PC\\Data\\Textures\\Synthetic\\Grad.dds";
+        let (model, keys, drawn, read) = draw(absolute, true);
+        assert_eq!(model.scene.meshes[0].palette(), Some((grad, 0.25)));
+        // Diffuse textures come first under the cap.
+        assert_eq!(keys, ["textures/synthetic/frommaterial.dds", grad]);
+        assert!(read && model.textures.contains_key(grad));
+        assert!(drawn.iter().all(|p| p[0] == 0 && p[1] == 0 && p[2] >= 76));
+        // A missing gradient keeps the remap colour with the texture warning.
+        let (model, _, drawn, _) = draw(absolute, false);
+        let missing = format!("{grad}: {}", t("nif_texture_missing"));
+        assert!(model.warnings.contains(&missing), "{}", model.warnings);
+        assert!(drawn.iter().all(|p| p[0] == 0 && p[1] >= 76 && p[2] == 0));
+        // A gradient path that cannot be keyed costs only the palette.
+        let (model, keys, drawn, _) = draw(b"..\\Grad.dds", true);
+        assert_eq!(model.scene.meshes[0].palette(), None);
+        assert_eq!(keys, ["textures/synthetic/frommaterial.dds"]);
+        let bad = format!(
+            "materials/synthetic/triangle.bgsm: {}",
+            t("nif_texture_path_relative")
+        );
+        assert!(
+            model.scene.warnings.contains(&bad),
+            "{:?}",
+            model.scene.warnings
+        );
+        assert!(drawn.iter().all(|p| p[0] == 0 && p[1] >= 76 && p[2] == 0));
     }
 
     #[test]
