@@ -10,9 +10,103 @@ import tempfile
 helper, fixture_generator = sys.argv[1:]
 executions = 0
 
+def ob_block_size(kind, data, start):
+    """Byte length of one Oblivion block (20.0.0.5, user 11, stream 11).
+
+    The field rules come from nif.xml (niftools/nifxml 292bb94), not from nifly,
+    so a field nifly drops or adds changes the summed file length. Only the
+    block types in ob-valid.nif and ob-embedded.nif are known.
+    """
+    pos = start
+    def take(fmt):
+        nonlocal pos
+        values = struct.unpack_from("<" + fmt, data, pos)
+        pos += struct.calcsize("<" + fmt)
+        return values
+    def skip(count, item):
+        take(f"{count * struct.calcsize('<' + item)}x")
+    def counted(item):
+        skip(take("I")[0], item)
+    def tex_desc():
+        if take("iIIIB")[4]:  # source, clamp, filter, UV set, has transform
+            take("5fI2f")
+    if kind == "NiPixelData":
+        # NiPixelFormat since 10.4.0.2, then palette, mipmaps and one byte array.
+        take("IBIIBI")
+        skip(4, "IIBB")
+        _, mipmaps, _ = take("iII")  # palette, mipmaps, bytes per pixel
+        skip(mipmaps, "III")
+        pixels, faces = take("II")
+        skip(pixels * faces, "B")
+        return pos - start
+    if kind == "NiTriShapeData":
+        _, vertices, _, _, has_vertices = take("iHBBB")  # group ID, keep, compress
+        skip(vertices if has_vertices else 0, "3f")
+        flags, has_normals = take("HB")
+        # Normals, plus tangents and bitangents when flag 4096 is set.
+        skip(vertices * (3 if flags & 4096 else 1) if has_normals else 0, "3f")
+        if take("4fB")[4]:  # bound, has vertex colors
+            skip(vertices, "4f")
+        skip(vertices * (flags & 63), "2f")  # UV sets
+        # Consistency, additional data, triangle and point counts.
+        _, _, triangles, _, has_triangles = take("HiHIB")
+        skip(triangles if has_triangles else 0, "3H")
+        for _ in range(take("H")[0]):  # match groups
+            skip(take("H")[0], "H")
+        return pos - start
+    counted("B")  # NiObjectNET: name, extra data list, controller
+    counted("i")
+    take("i")
+    if kind in ("NiNode", "NiTriShape"):
+        take("H13f")  # NiAVObject: flags, translation, rotation, scale
+        counted("i")  # properties
+        take("i")  # collision object
+    if kind == "NiNode":
+        counted("i")  # children
+        counted("i")  # effects
+    elif kind == "NiTriShape":
+        if take("iiB")[2]:  # data, skin instance, material has shader
+            counted("B")
+            take("i")
+    elif kind == "NiSourceTexture":
+        # External: name and an unused ref. Embedded: name and the pixel data
+        # ref, which nif.xml stores since 10.0.1.4.
+        take("B")
+        counted("B")
+        take("i")
+        take("IIIBB")  # format prefs, is static, direct render
+    elif kind == "NiTexturingProperty":
+        count = take("II")[1]  # apply mode, texture count
+        # Base, dark, detail, gloss and glow, then bump (count > 5) and
+        # decals 0-3 (count > 6 to 9).
+        for slot in range(5 + min(max(count - 5, 0), 5)):
+            if take("B")[0]:
+                tex_desc()
+                if slot == 5:
+                    take("6f")  # bump luma scale, offset and matrix
+        for _ in range(take("I")[0]):  # shader textures
+            if take("B")[0]:
+                tex_desc()
+                take("I")
+    elif kind == "NiMaterialProperty":
+        take("14f")  # ambient and diffuse (stream < 26), no emissive mult
+    elif kind == "NiAlphaProperty":
+        take("HB")
+    elif kind == "NiStencilProperty":
+        take("B7I")
+    else:
+        raise AssertionError(f"no nif.xml layout for {kind}")
+    return pos - start
+
 def layout(data):
-    """Locate synthetic header tables for independent byte-level corruption."""
-    pos = data.index(b"\n") + 10
+    """Locate synthetic header tables for independent byte-level corruption.
+
+    Oblivion files have no size or string table; their block sizes come from
+    ob_block_size and size_table is None.
+    """
+    pos = data.index(b"\n") + 1
+    version, = struct.unpack_from("<I", data, pos)
+    pos += 9
     count, stream = struct.unpack_from("<II", data, pos)
     pos += 8
     for _ in range(3):
@@ -27,19 +121,23 @@ def layout(data):
         pos += size
     indices = struct.unpack_from(f"<{count}H", data, pos)
     pos += count * 2
-    size_table = pos
-    sizes = struct.unpack_from(f"<{count}I", data, pos)
-    pos += count * 4
-    strings, = struct.unpack_from("<I", data, pos)
-    pos += 8
-    for _ in range(strings):
-        size, = struct.unpack_from("<I", data, pos)
-        pos += 4 + size
+    size_table = sizes = None
+    if version >= 0x14020005:
+        size_table = pos
+        sizes = struct.unpack_from(f"<{count}I", data, pos)
+        pos += count * 4
+        strings, = struct.unpack_from("<I", data, pos)
+        pos += 8
+        for _ in range(strings):
+            size, = struct.unpack_from("<I", data, pos)
+            pos += 4 + size
     groups, = struct.unpack_from("<I", data, pos)
     pos += 4 + groups * 4
     blocks = {}
-    for index, (kind, size) in enumerate(zip(indices, sizes)):
-        blocks.setdefault(names[kind], []).append((index, pos, size))
+    for index, kind in enumerate(indices):
+        name = names[kind]
+        size = ob_block_size(name, data, pos) if sizes is None else sizes[index]
+        blocks.setdefault(name, []).append((index, pos, size))
         pos += size
     return blocks, size_table, pos
 
@@ -134,6 +232,24 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         corrupt[original.index(b"\n") + 5] = 0
         path.write_bytes(corrupt)
         run(path, "endian")
+    # Oblivion files have no block sizes, so the nif.xml block lengths must add
+    # up to the file length, and NiSourceTexture must keep its pixel data ref.
+    texture = b"textures\\synthetic\\diffuse.dds"
+    for mode in ["valid", "embedded"]:
+        original = (directory / f"ob-{mode}.nif").read_bytes()
+        blocks, size_table, footer = layout(original)
+        assert size_table is None
+        roots, = struct.unpack_from("<I", original, footer)
+        assert footer + 4 + 4 * roots == len(original), (mode, footer, len(original))
+        (_, offset, _), = blocks["NiSourceTexture"]
+        if mode == "valid":
+            source = b"\x01" + struct.pack("<I", len(texture)) + texture + struct.pack("<i", -1)
+        else:
+            (pixel_data, _, _), = blocks["NiPixelData"]
+            source = b"\x00" + struct.pack("<I", len(texture)) + texture + struct.pack("<i", pixel_data)
+        # Empty name, no extra data and no controller come first.
+        assert original[offset:offset + 12] == struct.pack("<IIi", 0, 0, -1), mode
+        assert original[offset + 12:].startswith(source), (mode, original[offset + 12:offset + 60])
     large = directory / "too-large.nif"
     with large.open("wb") as stream:
         stream.truncate(64 * 1024 * 1024 + 1)
