@@ -128,6 +128,16 @@ pub fn enable_bsa_invalidation(ini_dir: &Path, data_dir: &Path, game_id: &str) -
             fs::create_dir_all(data_dir)?;
             write_atomic(&bsa, &dummy_bsa_bytes(inv.bsa_version))?;
         }
+        if game_id == "oblivion" {
+            let (text, _) = read_ini_text(&path)?;
+            if let Some(list) = eidos_gamedef::oblivion_archive_list(eidos_ini::get_key(
+                &text,
+                "Archive",
+                inv.archive_key,
+            )) {
+                set_ini_key(&path, "Archive", inv.archive_key, &list)?;
+            }
+        }
         prepend_archive(&path, inv.archive_key, inv.bsa_name)?;
         set_ini_key(&path, "Archive", "SInvalidationFile", "")?;
     }
@@ -145,7 +155,7 @@ struct PreSse {
 fn pre_sse_invalidation(game_id: &str) -> Option<PreSse> {
     match game_id {
         "oblivion" => Some(PreSse {
-            bsa_name: "Oblivion - Invalidation.bsa",
+            bsa_name: eidos_gamedef::OBLIVION_INVALIDATION_BSA,
             bsa_version: 0x67,
             archive_key: "SArchiveList",
         }),
@@ -1028,6 +1038,96 @@ mod tests {
         let ini2 = fs::read_to_string(docs.join("Oblivion.ini")).unwrap();
         assert_eq!(ini2.matches("Oblivion - Invalidation.bsa").count(), 1);
 
+        let _ = fs::remove_dir_all(&docs);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn oblivion_invalidation_keeps_the_engine_default_list() {
+        // A profile seeded from Oblivion_default.ini has no SArchiveList, and
+        // Oblivion.exe then loads its built-in list. Writing the dummy alone
+        // would replace that list and leave the game without its vanilla BSAs.
+        let want = "Oblivion - Invalidation.bsa, Oblivion - Meshes.bsa, \
+                    Oblivion - Textures - Compressed.bsa, Oblivion - Sounds.bsa, \
+                    Oblivion - Voices1.bsa, Oblivion - Voices2.bsa, Oblivion - Misc.bsa";
+        for before in [
+            "[Archive]\r\nSMasterMeshesArchiveFileName=Oblivion - Meshes.bsa\r\nbUseArchives=1\r\n",
+            "[Archive]\r\nSArchiveList=\r\n",
+            // What earlier versions wrote over a missing list.
+            "[Archive]\r\nSArchiveList=Oblivion - Invalidation.bsa\r\n",
+            "",
+        ] {
+            let docs = tmp_dir();
+            let data = tmp_dir();
+            if !before.is_empty() {
+                fs::write(docs.join("Oblivion.ini"), before).unwrap();
+            }
+            for _ in 0..2 {
+                enable_bsa_invalidation(&docs, &data, "oblivion").unwrap();
+                let (ini, _) = read_ini_text(&docs.join("Oblivion.ini")).unwrap();
+                assert_eq!(
+                    eidos_ini::get_key(&ini, "Archive", "SArchiveList"),
+                    Some(want),
+                    "{before:?}"
+                );
+            }
+            let _ = fs::remove_dir_all(&docs);
+            let _ = fs::remove_dir_all(&data);
+        }
+    }
+
+    #[test]
+    fn oblivion_invalidation_repairs_a_list_an_omod_left_without_vanilla_archives() {
+        // Earlier versions: an OMOD RegisterBSA over a missing list wrote
+        // `Foo.bsa`, and a launch then put the dummy in front of it.
+        let want = format!(
+            "Oblivion - Invalidation.bsa, {}, Foo.bsa",
+            eidos_gamedef::OBLIVION_DEFAULT_ARCHIVES
+        );
+        for before in ["Foo.bsa", "Oblivion - Invalidation.bsa, Foo.bsa"] {
+            let docs = tmp_dir();
+            let data = tmp_dir();
+            fs::write(
+                docs.join("Oblivion.ini"),
+                format!("[Archive]\r\nSArchiveList={before}\r\n"),
+            )
+            .unwrap();
+            for _ in 0..2 {
+                enable_bsa_invalidation(&docs, &data, "oblivion").unwrap();
+                let (ini, _) = read_ini_text(&docs.join("Oblivion.ini")).unwrap();
+                assert_eq!(
+                    eidos_ini::get_key(&ini, "Archive", "SArchiveList"),
+                    Some(want.as_str()),
+                    "{before}"
+                );
+            }
+            let _ = fs::remove_dir_all(&docs);
+            let _ = fs::remove_dir_all(&data);
+        }
+    }
+
+    #[test]
+    fn oblivion_default_list_keeps_case_and_windows_1252_bytes() {
+        let docs = tmp_dir();
+        let data = tmp_dir();
+        // Lowercase key and dummy, in a Windows-1252 INI (0xE9 = e-acute).
+        let before = b"[General]\r\nSLocalSavePath=Saves\\Pr\xE9\r\n\
+                       [Archive]\r\nsarchivelist=oblivion - invalidation.bsa\r\n";
+        fs::write(docs.join("Oblivion.ini"), before).unwrap();
+        enable_bsa_invalidation(&docs, &data, "oblivion").unwrap();
+        let after = fs::read(docs.join("Oblivion.ini")).unwrap();
+        assert!(after.windows(5).any(|w| w == b"Pr\xE9\r\n"), "{after:?}");
+        let (ini, _) = read_ini_text(&docs.join("Oblivion.ini")).unwrap();
+        assert_eq!(
+            eidos_ini::get_key(&ini, "Archive", "SArchiveList"),
+            Some(
+                format!(
+                    "oblivion - invalidation.bsa, {}",
+                    eidos_gamedef::OBLIVION_DEFAULT_ARCHIVES
+                )
+                .as_str()
+            )
+        );
         let _ = fs::remove_dir_all(&docs);
         let _ = fs::remove_dir_all(&data);
     }

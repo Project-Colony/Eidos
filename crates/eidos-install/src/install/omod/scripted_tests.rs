@@ -833,3 +833,56 @@ fn shader_larger_than_launch_limit_is_rejected_before_publication() {
     .is_err());
     assert!(!f.instance.mods_dir().join("OversizedShader").exists());
 }
+
+#[test]
+fn register_bsa_keeps_oblivions_default_archives() {
+    let list = |ini: &str, archive: &str, register: bool| {
+        let ini = super::effects::edit_archive_list(ini, archive, register);
+        eidos_ini::get_key(&ini, "Archive", "sArchiveList").map(str::to_owned)
+    };
+    let defaults = eidos_gamedef::OBLIVION_DEFAULT_ARCHIVES;
+    // A profile INI seeded from Oblivion_default.ini has no sArchiveList, and
+    // Oblivion.exe then loads its built-in list: registering one archive must
+    // not replace it.
+    let seeded = "[Archive]\r\nSMasterMeshesArchiveFileName=Oblivion - Meshes.bsa\r\n";
+    let with_foo = format!("{defaults}, Foo.bsa");
+    assert_eq!(
+        list(seeded, "Foo.bsa", true).as_deref(),
+        Some(with_foo.as_str())
+    );
+    assert_eq!(
+        list("", "Foo.bsa", true).as_deref(),
+        Some(with_foo.as_str())
+    );
+    // A list earlier Eidos versions reduced to the invalidation dummy.
+    let broken = "[Archive]\nsArchiveList=Oblivion - Invalidation.bsa\n";
+    assert_eq!(
+        list(broken, "Foo.bsa", true),
+        Some(format!("Oblivion - Invalidation.bsa, {defaults}, Foo.bsa"))
+    );
+    // A list an earlier version left with only OMOD archives.
+    assert_eq!(
+        list("[Archive]\nsArchiveList=Foo.bsa\n", "Bar.bsa", true),
+        Some(format!("{defaults}, Foo.bsa, Bar.bsa"))
+    );
+    // Unregistering from the built-in list keeps the other five.
+    let without_misc: Vec<&str> = defaults
+        .split(", ")
+        .filter(|a| *a != "Oblivion - Misc.bsa")
+        .collect();
+    assert_eq!(without_misc.len(), 5);
+    assert_eq!(
+        list(seeded, "oblivion - misc.bsa", false),
+        Some(without_misc.join(", "))
+    );
+    // A list that names a vanilla archive is edited as written.
+    assert_eq!(
+        list(
+            "[Archive]\nsArchiveList=Oblivion - Meshes.bsa, Foo.bsa\n",
+            "foo.bsa",
+            false
+        )
+        .as_deref(),
+        Some("Oblivion - Meshes.bsa")
+    );
+}
