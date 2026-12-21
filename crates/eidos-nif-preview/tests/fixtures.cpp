@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
       {"sse", NiVersion::getSSE(), {}},
       {"fo3",
        NiVersion::getFO3(),
-       {"strips", "nolighting", "refraction-flag", "stencil-ccw"}},
+       {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented"}},
       {"fo4", NiVersion::getFO4(), {"effect", "full-precision", "meshlod"}},
       {"ob",
        NiVersion::getOB(),
@@ -115,7 +115,16 @@ int main(int argc, char **argv) {
           geometry = std::make_unique<NiTriStrips>();
         } else {
           data = std::make_unique<NiTriShapeData>();
-          geometry = std::make_unique<NiTriShape>();
+          if (mode == "segmented") {
+            // One segment covers the golden triangle.
+            auto segmented = std::make_unique<BSSegmentedTriShape>();
+            BSGeometrySegmentData segment;
+            segment.numTris = 1;
+            segmented->SetSegments({segment});
+            geometry = std::move(segmented);
+          } else {
+            geometry = std::make_unique<NiTriShape>();
+          }
         }
         data->Create(hdr.GetVersion(), &vertices, &triangles, &uvs, normalsPtr);
         geometry->name.get() = name;

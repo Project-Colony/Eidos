@@ -286,6 +286,13 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             no_lighting = run(directory / "fo3-nolighting.nif")["meshes"][0]["material"]
             assert no_lighting["shader"] == "BSShaderNoLightingProperty", no_lighting
             assert no_lighting["textures"] == [diffuse], no_lighting
+            segmented = run(directory / "fo3-segmented.nif")
+            assert not segmented["warnings"], segmented["warnings"]
+            mesh, = segmented["meshes"]
+            assert mesh["block_type"] == "BSSegmentedTriShape", mesh["block_type"]
+            near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30]])
+            assert mesh["triangles"] == [[0,1,2]]
+            assert mesh["material"]["textures"][:2] == [diffuse, normal], mesh["material"]
         if game == "ob":
             embedded = run(directory / "ob-embedded.nif")
             mesh, = embedded["meshes"]
