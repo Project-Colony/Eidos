@@ -33,6 +33,10 @@ pub(crate) struct Bounds {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Material {
     pub shader: String,
+    /// Fallout 4 BGSM/BGEM path named by the shader, else empty. The default
+    /// lets a protocol 1 helper reach the version check below.
+    #[serde(default)]
+    pub file: String,
     #[serde(deserialize_with = "limited::<_, _, 16>")]
     pub textures: Vec<String>,
     pub alpha: f32,
@@ -200,11 +204,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
     }
     let mut scene: Scene =
         serde_json::from_slice(bytes).map_err(|e| tf("nif_bad_json", &[("error", &e)]))?;
-    if scene.version != 1
-        || scene.nif_version != "20.2.0.7"
-        || scene.user_version != 12
-        || ![83, 100].contains(&scene.stream_version)
-    {
+    if scene.version != 2 {
+        return Err(t("nif_helper_mismatch").into());
+    }
+    // Oblivion, Fallout 3 and New Vegas, Skyrim LE and SE, Fallout 4.
+    if !matches!(
+        (
+            scene.nif_version.as_str(),
+            scene.user_version,
+            scene.stream_version
+        ),
+        ("20.0.0.4", 10 | 11, 11)
+            | ("20.0.0.5", 11, 11)
+            | ("20.2.0.7", 11, 14..=34)
+            | ("20.2.0.7", 12, 83 | 100 | 130)
+    ) {
         return Err(t("nif_unsupported_version").into());
     }
     if scene.warnings.iter().any(|s| s.len() > 4096) {
@@ -222,7 +236,16 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
             || mesh.name.len() > 4096
             || mesh.block_type.len() > 128
             || mesh.material.shader.len() > 128
-            || !["NiTriShape", "BSTriShape"].contains(&mesh.block_type.as_str())
+            // Same shape types as the helper's supported set (eidos-nif-preview/main.cpp).
+            || ![
+                "NiTriShape",
+                "NiTriStrips",
+                "BSTriShape",
+                "BSSegmentedTriShape",
+                "BSSubIndexTriShape",
+                "BSMeshLODTriShape",
+            ]
+            .contains(&mesh.block_type.as_str())
         {
             return Err(t("nif_unsupported_block").into());
         }
@@ -235,6 +258,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
         if !mesh.material.alpha.is_finite()
             || !(0.0..=1.0).contains(&mesh.material.alpha)
             || mesh.material.textures.iter().any(|s| s.len() > 4096)
+            || mesh.material.file.len() > 4096
         {
             return Err(t("nif_bad_material").into());
         }
@@ -646,7 +670,7 @@ mod tests {
         json!({"block": 4, "name":"Triangle", "block_type":"NiTriShape",
             "positions":[[-1.0,-1.0,z],[1.0,-1.0,z],[0.0,1.0,z]],
             "normals":[[0,0,1],[0,0,1],[0,0,1]], "uvs":[[0,0],[0,0],[0,0]], "triangles":[[0,1,2]],
-            "material":{"shader":"BSLightingShaderProperty", "textures":[texture], "alpha":alpha,
+            "material":{"shader":"BSLightingShaderProperty", "file":"", "textures":[texture], "alpha":alpha,
             "double_sided":false, "alpha_flags":if alpha < 1.0 {237} else {0}, "alpha_threshold":127}})
     }
     fn source(mut meshes: Vec<Value>) -> Value {
@@ -664,7 +688,7 @@ mod tests {
                 }
             }
         }
-        json!({"version":1,"nif_version":"20.2.0.7","user_version":12,"stream_version":83,
+        json!({"version":2,"nif_version":"20.2.0.7","user_version":12,"stream_version":83,
             "bounds": if meshes.is_empty() { Value::Null } else { json!({"min":min,"max":max}) }, "meshes":meshes,"warnings":[]})
     }
     fn scene(meshes: Vec<Value>) -> Scene {
@@ -716,30 +740,82 @@ mod tests {
     #[test]
     fn malformed_indices_bounds_and_versions_are_rejected() {
         let input = source(vec![mesh(0.0, "", 1.0)]);
+        for (nif, user, stream) in [
+            ("20.0.0.4", 10, 11),
+            ("20.0.0.4", 11, 11),
+            ("20.0.0.5", 11, 11),
+            ("20.2.0.7", 11, 14),
+            ("20.2.0.7", 11, 34),
+            ("20.2.0.7", 12, 83),
+            ("20.2.0.7", 12, 100),
+            ("20.2.0.7", 12, 130),
+        ] {
+            let mut good = input.clone();
+            good["nif_version"] = json!(nif);
+            good["user_version"] = json!(user);
+            good["stream_version"] = json!(stream);
+            assert!(parse(&serde_json::to_vec(&good).unwrap()).is_ok());
+        }
         for (field, value) in [
-            ("version", json!(2)),
-            ("stream_version", json!(130)),
+            ("version", json!(3)),
+            ("nif_version", json!("4.0.0.2")),
+            ("user_version", json!(13)),
+            ("stream_version", json!(131)),
             ("bounds", json!({"min":[0,0,0],"max":[1,1,1]})),
         ] {
             let mut bad = input.clone();
             bad[field] = value;
             assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
         }
+        // A protocol 1 helper has no material file; it must get the mismatch
+        // message instead of a JSON error.
+        let mut old = input.clone();
+        old["version"] = json!(1);
+        old["meshes"][0]["material"]
+            .as_object_mut()
+            .unwrap()
+            .remove("file");
+        assert_eq!(
+            parse(&serde_json::to_vec(&old).unwrap()).unwrap_err(),
+            t("nif_helper_mismatch")
+        );
+        let mut long = input.clone();
+        long["meshes"][0]["material"]["file"] = json!("m".repeat(4097));
+        assert!(parse(&serde_json::to_vec(&long).unwrap()).is_err());
         let mut bad = input;
         bad["meshes"][0]["triangles"] = json!([[0, 1, 9]]);
         assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
 
     #[test]
-    fn native_le_and_sse_fixtures_preserve_world_geometry_and_texture_slots() {
-        for (json, kind) in [
+    fn native_fixtures_preserve_world_geometry_and_texture_slots() {
+        // Fallout 3 and Oblivion shaders sit in the property list, which the
+        // helper does not read yet, so those meshes carry no texture.
+        for (json, kind, textured) in [
             (
                 include_bytes!("../tests/fixtures/nif_render_le.json").as_slice(),
                 "NiTriShape",
+                true,
             ),
             (
                 include_bytes!("../tests/fixtures/nif_render_sse.json").as_slice(),
                 "BSTriShape",
+                true,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_fo3.json").as_slice(),
+                "NiTriShape",
+                false,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_fo4.json").as_slice(),
+                "BSSubIndexTriShape",
+                true,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_ob.json").as_slice(),
+                "NiTriShape",
+                false,
             ),
         ] {
             let scene = parse(json).unwrap();
@@ -751,11 +827,13 @@ mod tests {
                 [[10.0, 22.0, 30.0], [10.0, 24.0, 30.0], [8.0, 22.0, 30.0]]
             );
             assert_eq!(mesh.triangles, [[0, 1, 2]]);
-            assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
-            assert_eq!(
-                mesh.diffuse_key.as_deref(),
-                Some("textures/synthetic/diffuse.dds")
-            );
+            if textured {
+                assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
+                assert_eq!(
+                    mesh.diffuse_key.as_deref(),
+                    Some("textures/synthetic/diffuse.dds")
+                );
+            }
             let frame = render(&scene, top(), &HashMap::new(), &AtomicBool::new(false)).unwrap();
             assert!(frame
                 .rgba

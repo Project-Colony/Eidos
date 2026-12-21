@@ -2,6 +2,7 @@
 import json
 import math
 from pathlib import Path
+import resource
 import subprocess
 import struct
 import sys
@@ -15,7 +16,7 @@ def ob_block_size(kind, data, start):
 
     The field rules come from nif.xml (niftools/nifxml 292bb94), not from nifly,
     so a field nifly drops or adds changes the summed file length. Only the
-    block types in ob-valid.nif and ob-embedded.nif are known.
+    block types in ob-valid.nif, ob-embedded.nif and ob-strips.nif are known.
     """
     pos = start
     def take(fmt):
@@ -39,7 +40,7 @@ def ob_block_size(kind, data, start):
         pixels, faces = take("II")
         skip(pixels * faces, "B")
         return pos - start
-    if kind == "NiTriShapeData":
+    if kind in ("NiTriShapeData", "NiTriStripsData"):
         _, vertices, _, _, has_vertices = take("iHBBB")  # group ID, keep, compress
         skip(vertices if has_vertices else 0, "3f")
         flags, has_normals = take("HB")
@@ -48,23 +49,28 @@ def ob_block_size(kind, data, start):
         if take("4fB")[4]:  # bound, has vertex colors
             skip(vertices, "4f")
         skip(vertices * (flags & 63), "2f")  # UV sets
-        # Consistency, additional data, triangle and point counts.
-        _, _, triangles, _, has_triangles = take("HiHIB")
-        skip(triangles if has_triangles else 0, "3H")
+        triangles = take("HiH")[2]  # consistency, additional data, triangle count
+        if kind == "NiTriStripsData":
+            lengths = take(f"{take('H')[0]}H")
+            if take("B")[0]:  # has points
+                skip(sum(lengths), "H")
+            return pos - start
+        if take("IB")[1]:  # triangle points, has triangles
+            skip(triangles, "3H")
         for _ in range(take("H")[0]):  # match groups
             skip(take("H")[0], "H")
         return pos - start
     counted("B")  # NiObjectNET: name, extra data list, controller
     counted("i")
     take("i")
-    if kind in ("NiNode", "NiTriShape"):
+    if kind in ("NiNode", "NiTriShape", "NiTriStrips"):
         take("H13f")  # NiAVObject: flags, translation, rotation, scale
         counted("i")  # properties
         take("i")  # collision object
     if kind == "NiNode":
         counted("i")  # children
         counted("i")  # effects
-    elif kind == "NiTriShape":
+    elif kind in ("NiTriShape", "NiTriStrips"):
         if take("iiB")[2]:  # data, skin instance, material has shader
             counted("B")
             take("i")
@@ -109,7 +115,8 @@ def layout(data):
     pos += 9
     count, stream = struct.unpack_from("<II", data, pos)
     pos += 8
-    for _ in range(3):
+    # nifly reads a fourth export string only for stream 130 (Fallout 4).
+    for _ in range(4 if stream == 130 else 3):
         pos += 1 + data[pos]
     types, = struct.unpack_from("<H", data, pos)
     pos += 2
@@ -141,10 +148,14 @@ def layout(data):
         pos += size
     return blocks, size_table, pos
 
-def run(path, error=None):
+def run(path, error=None, memory=None):
     global executions
     executions += 1
-    result = subprocess.run([helper, str(path)], capture_output=True, timeout=15)
+    # The helper keeps a lower inherited address-space limit than its own.
+    def lower_limit():
+        resource.setrlimit(resource.RLIMIT_AS, (memory, resource.getrlimit(resource.RLIMIT_AS)[1]))
+    result = subprocess.run([helper, str(path)], capture_output=True, timeout=15,
+                            preexec_fn=lower_limit if memory else None)
     if error is not None:
         assert result.returncode != 0, (path, result.stdout[:200])
         assert not result.stdout, (path, "partial JSON on failure")
@@ -165,10 +176,20 @@ def near(actual, expected, tolerance=0.01):
 with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
     directory = Path(directory)
     subprocess.run([fixture_generator, str(directory)], check=True, timeout=30)
-    for game, stream, block_type in [("le", 83, "NiTriShape"), ("sse", 100, "BSTriShape")]:
+    def write(name, data):
+        path = directory / name
+        path.write_bytes(data)
+        return path
+    games = [("le", "20.2.0.7", 12, 83, "NiTriShape"), ("sse", "20.2.0.7", 12, 100, "BSTriShape"),
+             ("fo3", "20.2.0.7", 11, 34, "NiTriShape"), ("fo4", "20.2.0.7", 12, 130, "BSSubIndexTriShape"),
+             ("ob", "20.0.0.5", 11, 11, "NiTriShape")]
+    for game, nif_version, user, stream, block_type in games:
+        # Fallout 3 and Oblivion keep shaders in the property list, which the
+        # helper does not read yet: their meshes have no material here.
+        shader_ref = game not in ("fo3", "ob")
         data = run(directory / f"{game}-valid.nif")
-        assert data["version"] == 1 and data["stream_version"] == stream
-        assert data["nif_version"] == "20.2.0.7" and data["user_version"] == 12
+        assert data["version"] == 2, data["version"]
+        assert (data["nif_version"], data["user_version"], data["stream_version"]) == (nif_version, user, stream)
         assert not data["warnings"], data["warnings"]
         mesh, = data["meshes"]
         assert mesh["block_type"] == block_type and mesh["name"] == 'Synthetic "triangle"'
@@ -178,17 +199,19 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert mesh["triangles"] == [[0,1,2]]
         assert data["bounds"] == {"min":[8,22,30], "max":[10,24,30]}
         material = mesh["material"]
-        assert material["textures"][:2] == ["textures\\synthetic\\diffuse.dds", "textures\\synthetic\\normal.dds"]
-        assert material["double_sided"] and material["alpha"] == 0.5
-        assert material["alpha_flags"] == 4845 and material["alpha_threshold"] == 42
+        assert material["file"] == ("materials\\synthetic\\triangle.bgsm" if game == "fo4" else ""), material
+        if shader_ref:
+            assert material["textures"][:2] == ["textures\\synthetic\\diffuse.dds", "textures\\synthetic\\normal.dds"]
+            assert material["double_sided"] and material["alpha"] == 0.5
+            assert material["alpha_flags"] == 4845 and material["alpha_threshold"] == 42
+            uv_transform = run(directory / f"{game}-uv-transform.nif")["meshes"][0]
+            near(uv_transform["uvs"], [[0.25,0.5], [2.25,0.5], [0.25,3.5]])
         mirrored = run(directory / f"{game}-mirrored.nif")["meshes"][0]
         near(mirrored["positions"], [[10,22,30], [10,20,30], [12,22,30]])
         near(mirrored["normals"], [[0,0,-1]] * 3)
         assert mirrored["triangles"] == [[0,2,1]]
         shear = run(directory / f"{game}-shear.nif")["meshes"][0]
         near(shear["normals"], [[1/math.sqrt(5),2/math.sqrt(5),0]] * 3)
-        uv_transform = run(directory / f"{game}-uv-transform.nif")["meshes"][0]
-        near(uv_transform["uvs"], [[0.25,0.5], [2.25,0.5], [0.25,3.5]])
         no_normals = run(directory / f"{game}-no-normals.nif")
         near(no_normals["meshes"][0]["normals"], [[0,0,1]] * 3)
         assert any("normals" in w for w in no_normals["warnings"])
@@ -198,51 +221,120 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         skinned = run(directory / f"{game}-skinned.nif")
         assert not skinned["meshes"] and skinned["bounds"] is None
         assert any("skinned" in w for w in skinned["warnings"])
-        for mode, reason in [("bad-index","triangle"), ("nan","finite"), ("singular","singular"),
-                             ("cycle","cycle"), ("dangling","reference"), ("deep","depth"),
-                             ("many-vertices","vertex limit"), ("bad-alpha","alpha"),
-                             ("duplicate-parent","multiple parents"), ("bad-utf8","UTF-8"),
-                             ("output-limit","JSON output limit")]:
+        if game in ("fo3", "ob"):
+            strips = run(directory / f"{game}-strips.nif")
+            mesh, = strips["meshes"]
+            assert mesh["block_type"] == "NiTriStrips", mesh["block_type"]
+            near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30], [8,24,30]])
+            assert mesh["triangles"] == [[0,1,2], [1,3,2]]
+        errors = [("bad-index","triangle"), ("nan","finite"), ("singular","singular"),
+                  ("cycle","cycle"), ("dangling","reference"), ("deep","depth"),
+                  ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
+                  ("bad-utf8","UTF-8")]
+        if shader_ref:
+            errors += [("bad-alpha","alpha"), ("output-limit","JSON output limit")]
+        for mode, reason in errors:
             run(directory / f"{game}-{mode}.nif", reason)
         original = (directory / f"{game}-valid.nif").read_bytes()
         blocks, size_table, footer = layout(original)
         shape_index, shape_offset, shape_size = blocks[block_type][0]
-        mutations = [(shape_offset, 999999, "string reference"), (footer + 4, 999999, "reference"),
-                     (size_table + shape_index * 4, shape_size + 1, "block size")]
-        if game == "sse":
-            stored_size, = struct.unpack_from("<I", original, shape_offset + 112)
-            mutations += [(shape_offset + 112, stored_size + 1, "data size")]
+        mutations = [(footer + 4, 999999, "reference")]
+        # Oblivion strings are inline and its blocks have no sizes.
+        if size_table is not None:
+            mutations += [(shape_offset, 999999, "string reference"),
+                          (size_table + shape_index * 4, shape_size + 1, "block size")]
+        if game in ("sse", "fo4"):
+            # The data size follows a u16 triangle count on SSE and a u32 one on Fallout 4.
+            data_size = 112 if game == "sse" else 114
+            stored_size, = struct.unpack_from("<I", original, shape_offset + data_size)
+            mutations += [(shape_offset + data_size, stored_size + 1, "data size")]
             descriptor_low, = struct.unpack_from("<I", original, shape_offset + 100)
             mutations += [(shape_offset + 100, descriptor_low ^ 1, "vertex description")]
         for offset, value, reason in mutations:
             corrupt = bytearray(original)
             struct.pack_into("<I", corrupt, offset, value)
-            path = directory / "mutated.nif"
-            path.write_bytes(corrupt)
-            run(path, reason)
+            run(write("mutated.nif", corrupt), reason)
+        if game == "fo4":
+            # nifly sizes the triangle list from the u32 count before reading it,
+            # even when the data size is 0 and no triangle follows. Only the
+            # process limits stop these; the helper must still fail cleanly.
+            for count in [0xFFFFFFFF, 80_000_000]:
+                corrupt = bytearray(original[:shape_offset + 118] + original[shape_offset + shape_size:])
+                struct.pack_into("<I", corrupt, shape_offset + 108, count)
+                struct.pack_into("<I", corrupt, shape_offset + 114, 0)
+                struct.pack_into("<I", corrupt, size_table + shape_index * 4, 118)
+                run(write("mutated.nif", corrupt), "NIF preview")
+        if game in ("fo3", "ob"):
+            # 500 strips of 65000 points (about 32 million triangles, just under
+            # the 64 MiB input limit) must hit the triangle limit before nifly
+            # converts them. Converting them first runs out of memory at 256 MiB.
+            strips = (directory / f"{game}-strips.nif").read_bytes()
+            strip_blocks, strip_sizes, _ = layout(strips)
+            index, offset, size = strip_blocks["NiTriStripsData"][0]
+            # The generated block ends with one strip [0,1,2,3]: strip count,
+            # length, has points, points.
+            tail = struct.pack("<HHB4H", 1, 4, 1, 0, 1, 2, 3)
+            end = offset + size
+            assert strips[end - len(tail):end] == tail
+            large = (struct.pack("<H500H", 500, *[65000] * 500) + b"\x01" +
+                     struct.pack("<4H", 0, 1, 2, 3) * (500 * 65000 // 4))
+            corrupt = bytearray(strips[:end - len(tail)] + large + strips[end:])
+            if strip_sizes is not None:
+                struct.pack_into("<I", corrupt, strip_sizes + index * 4, size - len(tail) + len(large))
+            run(write("mutated.nif", corrupt), "triangle limit", memory=256 * 1024 * 1024)
         for length in [0, 10, 39, 80, len(original)//2, len(original)-1]:
-            path = directory / "truncated.nif"
-            path.write_bytes(original[:length])
-            run(path, "NIF")
-        path = directory / "trailing.nif"
-        path.write_bytes(original + b"\x00")
-        run(path, "trailing")
-        path = directory / "endian.nif"
+            run(write("truncated.nif", original[:length]), "NIF")
+        run(write("trailing.nif", original + b"\x00"), "trailing")
         corrupt = bytearray(original)
         corrupt[original.index(b"\n") + 5] = 0
-        path.write_bytes(corrupt)
-        run(path, "endian")
+        run(write("endian.nif", corrupt), "endian")
+    # The version gate reads the raw header before nifly does, so other games
+    # get a message naming what was found.
+    run(write("morrowind.nif", b"NetImmerse File Format, Version 4.0.0.2\n" + bytes([2, 0, 0, 4])), "4.0.0.2 (Morrowind)")
+    sse = (directory / "sse-valid.nif").read_bytes()
+    newline = sse.index(b"\n")
+    for stream, reason in [(172, "stream 172 (Starfield)"), (155, "stream 155 (Fallout 76)"), (131, "stream 131")]:
+        corrupt = bytearray(sse)
+        struct.pack_into("<I", corrupt, newline + 14, stream)
+        run(write("other-game.nif", corrupt), reason)
+    ob = (directory / "ob-valid.nif").read_bytes()
+    newline = ob.index(b"\n")
+    for at, value, reason in [(newline + 6, 10, "user version 10 for 20.0.0.5"),
+                              (newline + 1, 0x0A020000, "version 10.2.0.0")]:
+        corrupt = bytearray(ob)
+        struct.pack_into("<I", corrupt, at, value)
+        run(write("other-game.nif", corrupt), reason)
+    # Oblivion: nifly cuts inline strings at 2048 bytes, a block type without
+    # a parser cannot be skipped, and NiPixelData allocates one vector per
+    # face before reading any pixel.
+    blocks, _, _ = layout(ob)
+    (_, offset, _), = blocks["NiSourceTexture"]
+    at = offset + 13  # empty NiObjectNET (12 bytes), then the use-external flag
+    length, = struct.unpack_from("<I", ob, at)
+    run(write("long-path.nif", ob[:at] + struct.pack("<I", 3000) + b"t" * 3000 + ob[at + 4 + length:]),
+        "inline string limit")
+    unknown = (directory / "ob-unknown-type.nif").read_bytes()
+    run(write("unknown-type.nif", unknown.replace(b"NiIntegerExtraData", b"NiIntegerExtraDatX")),
+        "unsupported NIF block type NiIntegerExtraDatX: files before 20.2.0.5 have no block sizes")
+    embedded = (directory / "ob-embedded.nif").read_bytes()
+    blocks, _, _ = layout(embedded)
+    (_, offset, size), = blocks["NiPixelData"]
+    corrupt = bytearray(embedded)
+    # No pixels are stored, so pixel count and face count end the block.
+    assert struct.unpack_from("<I", embedded, offset + size - 8) == (0,)
+    struct.pack_into("<II", corrupt, offset + size - 8, 1, 10_000_000)
+    run(write("faces.nif", corrupt), "NIF preview")
     # Oblivion files have no block sizes, so the nif.xml block lengths must add
     # up to the file length, and NiSourceTexture must keep its pixel data ref.
     texture = b"textures\\synthetic\\diffuse.dds"
-    for mode in ["valid", "embedded"]:
+    for mode in ["valid", "embedded", "strips"]:
         original = (directory / f"ob-{mode}.nif").read_bytes()
         blocks, size_table, footer = layout(original)
         assert size_table is None
         roots, = struct.unpack_from("<I", original, footer)
         assert footer + 4 + 4 * roots == len(original), (mode, footer, len(original))
         (_, offset, _), = blocks["NiSourceTexture"]
-        if mode == "valid":
+        if mode != "embedded":
             source = b"\x01" + struct.pack("<I", len(texture)) + texture + struct.pack("<i", -1)
         else:
             (pixel_data, _, _), = blocks["NiPixelData"]
@@ -262,8 +354,11 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
     link = directory / "link.nif"
     link.symlink_to(directory / "le-valid.nif")
     run(link, "regular file")
-    for game in ["le", "sse"]:
+    gui_fixtures = Path(__file__).resolve().parents[2] / "eidos-gui" / "tests" / "fixtures"
+    for game in ["le", "sse", "fo3", "fo4", "ob"]:
         checked_in = Path(__file__).parent / "fixtures" / f"{game}-valid.nif"
         assert checked_in.read_bytes() == (directory / f"{game}-valid.nif").read_bytes()
-        run(checked_in)
+        # The GUI tests parse this JSON, so it must match what the helper prints.
+        gui_json = json.loads((gui_fixtures / f"nif_render_{game}.json").read_bytes())
+        assert run(checked_in) == gui_json, game
 print(f"{executions} NIF subprocess checks passed: golden geometry, transforms, materials, malformed inputs and limits")

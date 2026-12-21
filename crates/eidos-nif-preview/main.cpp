@@ -6,6 +6,7 @@
 #include "Shaders.hpp"
 #include <cerrno>
 #include <cmath>
+#include <cstring>
 #include <fcntl.h>
 #include <functional>
 #include <iomanip>
@@ -32,6 +33,67 @@ constexpr unsigned MAX_DEPTH = 256;
 void require(bool condition, const std::string &reason) {
   if (!condition)
     throw std::runtime_error(reason);
+}
+
+// Block type names come from the file; keep them printable in error text.
+std::string printable(std::string text) {
+  for (auto &c : text)
+    if (c < 0x20 || c > 0x7e)
+      c = '?';
+  return text;
+}
+
+uint32_t u32_at(const std::string &bytes, size_t offset) {
+  uint32_t value;
+  std::memcpy(&value, bytes.data() + offset, sizeof value);
+  return value;
+}
+
+std::string dotted(uint32_t version) {
+  return std::to_string(version >> 24) + '.' +
+         std::to_string((version >> 16) & 255) + '.' +
+         std::to_string((version >> 8) & 255) + '.' +
+         std::to_string(version & 255);
+}
+
+// Reject unsupported files from the raw header before nifly reads it: nifly
+// reads extra header fields for other streams and would misalign the rest.
+// Offsets after the version line: file version 1, endian 5, user 6, block
+// count 10, stream 14 (all little endian; the helper is Linux-only).
+void gate(const std::string &bytes, size_t newline) {
+  const std::string supported =
+      "; supported: Oblivion 20.0.0.4 and 20.0.0.5, Fallout 3 and New Vegas "
+      "20.2.0.7 streams 14 to 34, Skyrim LE and SE streams 83 and 100, "
+      "Fallout 4 stream 130";
+  auto available = [&](size_t end) {
+    require(bytes.size() >= newline + end, "NIF header is truncated");
+  };
+  available(5);
+  const uint32_t file = u32_at(bytes, newline + 1);
+  require(file == V20_0_0_4 || file == V20_0_0_5 || file == V20_2_0_7,
+          "unsupported NIF version " + dotted(file) +
+              (file == V4_0_0_2 ? " (Morrowind)" : "") + supported);
+  available(6);
+  require(bytes[newline + 5] == 1,
+          "unsupported NIF endian; expected little endian");
+  available(10);
+  const uint32_t user = u32_at(bytes, newline + 6);
+  require(file == V20_0_0_4   ? user == 10 || user == 11
+          : file == V20_0_0_5 ? user == 11
+                              : user == 11 || user == 12,
+          "unsupported NIF user version " + std::to_string(user) + " for " +
+              dotted(file) + supported);
+  available(18);
+  const uint32_t stream = u32_at(bytes, newline + 14);
+  const NiVersion found(NiFileVersion(file), user, stream);
+  require(file != V20_2_0_7 ? stream == 11
+          : user == 11      ? stream >= 14 && stream <= 34
+                            : stream == 83 || stream == 100 || stream == 130,
+          "unsupported NIF stream " + std::to_string(stream) +
+              (found.IsFO76() ? " (Fallout 76)"
+               : found.IsSF() ? " (Starfield)"
+                              : "") +
+              supported);
 }
 
 void limit(int resource, rlim_t maximum) {
@@ -205,25 +267,35 @@ struct Scene {
                        "): " + reason);
   }
 
+  void load(uint32_t id, NiFactory &factory, NiIStream &stream) {
+    try {
+      blocks[id] = factory.Load(stream);
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &error) {
+      throw std::runtime_error("NIF block " + std::to_string(id) + " (" +
+                               printable(types[id]) +
+                               ") is malformed: " + error.what());
+    }
+  }
+
   void parse(const std::string &bytes) {
     const auto newline = bytes.find('\n');
-    require(newline != std::string::npos && newline < 128 &&
-                bytes.size() >= newline + 6,
+    require(newline != std::string::npos && newline < 128,
             "NIF header is truncated");
-    require(std::string_view(bytes).substr(newline + 1, 4) ==
-                std::string_view("\x07\x00\x02\x14", 4),
-            "unsupported NIF version; expected Skyrim LE/SSE 20.2.0.7");
-    require(bytes[newline + 5] == 1,
-            "unsupported NIF endian; expected little endian");
+    gate(bytes, newline);
     ReadBuffer headerBuffer(bytes);
     std::istream input(&headerBuffer);
     input.exceptions(std::ios::failbit | std::ios::badbit);
     NiIStream stream(&input, &header);
     header.Get(stream);
     auto version = header.GetVersion();
-    require(header.IsValid() && version.User() == 12 &&
-                (version.IsSK() || version.IsSSE()),
-            "unsupported or malformed NIF header; expected Skyrim LE/SSE");
+    // The text line can override the binary version, so compare with the gate.
+    require(header.IsValid() &&
+                uint32_t(version.File()) == u32_at(bytes, newline + 1) &&
+                version.User() == u32_at(bytes, newline + 6) &&
+                version.Stream() == u32_at(bytes, newline + 14),
+            "malformed NIF header");
     auto count = header.GetNumBlocks();
     require(count > 0 && count <= MAX_BLOCKS, "NIF block limit is 20000");
     require(header.GetStringCount() <= MAX_BLOCKS,
@@ -235,36 +307,78 @@ struct Scene {
     types.resize(count);
     header.SetBlockReference(&blocks);
     size_t offset = bytes.size() - headerBuffer.remaining();
+    // The shape types here must match the block_type allowlist in
+    // crates/eidos-gui/src/nif_render.rs.
     const std::set<std::string> supported{"NiNode",
                                           "BSFadeNode",
+                                          "BSMultiBoundNode",
+                                          "BSOrderedNode",
+                                          "BSLeafAnimNode",
+                                          "BSTreeNode",
+                                          "BSValueNode",
+                                          "NiBillboardNode",
+                                          "NiBSAnimationNode",
+                                          "NiSwitchNode",
+                                          "NiLODNode",
                                           "NiTriShape",
                                           "NiTriShapeData",
+                                          "NiTriStrips",
+                                          "NiTriStripsData",
+                                          "BSSegmentedTriShape",
                                           "BSTriShape",
-                                          "BSLightingShaderProperty",
+                                          "BSSubIndexTriShape",
+                                          "BSMeshLODTriShape",
+                                          "NiAlphaProperty",
+                                          "NiMaterialProperty",
+                                          "NiStencilProperty",
+                                          "NiTexturingProperty",
+                                          "NiSourceTexture",
                                           "BSShaderTextureSet",
-                                          "NiAlphaProperty"};
+                                          "BSLightingShaderProperty",
+                                          "BSEffectShaderProperty",
+                                          "BSShaderPPLightingProperty",
+                                          "Lighting30ShaderProperty",
+                                          "BSShaderNoLightingProperty"};
+    // Files before 20.2.0.5 have no block sizes: every block is parsed in
+    // order from one stream, and the footer check is the only framing check.
+    const bool sized = version.File() >= V20_2_0_5;
+    ReadBuffer rest(std::string_view(bytes).substr(offset));
+    std::istream restInput(&rest);
+    restInput.exceptions(std::ios::failbit | std::ios::badbit);
+    NiIStream restStream(&restInput, &header);
     for (uint32_t i = 0; i < count; ++i) {
       types[i] = header.GetBlockTypeStringById(i);
       require(types[i].size() <= 128, "NIF block type name limit is 128 bytes");
-      const auto size = header.GetBlockSize(i);
-      require(size <= bytes.size() - offset, "NIF block is truncated");
-      if (supported.count(types[i])) {
-        ReadBuffer buffer(std::string_view(bytes).substr(offset, size));
-        std::istream blockInput(&buffer);
-        blockInput.exceptions(std::ios::failbit | std::ios::badbit);
-        NiIStream blockStream(&blockInput, &header);
-        auto factory = NiFactoryRegister::Get().GetFactoryByName(types[i]);
-        require(factory != nullptr, "NIF parser factory is missing");
-        blocks[i] = factory->Load(blockStream);
-        require(buffer.remaining() == 0,
-                "NIF block size does not match parsed data");
+      auto factory = NiFactoryRegister::Get().GetFactoryByName(types[i]);
+      if (!sized) {
+        require(factory != nullptr,
+                "unsupported NIF block type " + printable(types[i]) +
+                    ": files before 20.2.0.5 have no block sizes, so it "
+                    "cannot be skipped");
+        load(i, *factory, restStream);
       } else {
+        const auto size = header.GetBlockSize(i);
+        require(size <= bytes.size() - offset, "NIF block is truncated");
+        if (supported.count(types[i])) {
+          ReadBuffer buffer(std::string_view(bytes).substr(offset, size));
+          std::istream blockInput(&buffer);
+          blockInput.exceptions(std::ios::failbit | std::ios::badbit);
+          NiIStream blockStream(&blockInput, &header);
+          require(factory != nullptr, "NIF parser factory is missing");
+          load(i, *factory, blockStream);
+          require(buffer.remaining() == 0,
+                  "NIF block size does not match parsed data");
+        }
+        offset += size;
+      }
+      if (!supported.count(types[i])) {
         blocks[i] = std::make_unique<NiUnknown>();
         warning(i, "unsupported block skipped (animation, skinning, collision "
                    "and other effects are not evaluated)");
       }
-      offset += size;
     }
+    if (!sized)
+      offset = bytes.size() - rest.remaining();
     ReadBuffer footerBuffer(std::string_view(bytes).substr(offset));
     std::istream footerInput(&footerBuffer);
     footerInput.exceptions(std::ios::failbit | std::ios::badbit);
@@ -274,10 +388,18 @@ struct Scene {
     require(!header.GetRootBlockIds().empty() &&
                 header.GetRootBlockIds().size() <= count,
             "NIF root count is invalid");
+    // Before 20.1.0.3 strings are stored inline instead of in the table.
+    const bool inlineStrings = version.File() < V20_1_0_3;
     for (uint32_t i = 0; i < count; ++i) {
       std::vector<NiStringRef *> strings;
       blocks[i]->GetStringRefs(strings);
       for (auto ref : strings) {
+        if (inlineStrings) {
+          // nifly cuts longer inline strings to 2048 bytes without an error.
+          require(ref->get().size() < 2048,
+                  "NIF inline string limit is 2047 bytes");
+          continue;
+        }
         require(ref->GetIndex() == NIF_NPOS ||
                     ref->GetIndex() < header.GetStringCount(),
                 "NIF string reference is out of bounds");
@@ -288,12 +410,10 @@ struct Scene {
       for (auto ref : refs)
         require(ref->IsEmpty() || ref->index < count,
                 "NIF block reference is out of bounds");
-      if (auto shape = dynamic_cast<NiTriShape *>(blocks[i].get())) {
-        auto data = header.GetBlock<NiTriShapeData>(shape->DataRef());
-        require(data != nullptr,
-                "NiTriShape geometry reference must name NiTriShapeData");
-        shape->SetGeomData(data);
-      }
+      // SetGeomData ignores data of the wrong type; json() skips such shapes.
+      if (auto geometry = dynamic_cast<NiGeometry *>(blocks[i].get()))
+        if (auto data = header.GetBlock<NiGeometryData>(geometry->DataRef()))
+          geometry->SetGeomData(data);
     }
   }
 
@@ -305,6 +425,18 @@ struct Scene {
     require(shader || dynamic_cast<NiUnknown *>(blocks[ref->index].get()),
             "NIF shader reference has the wrong type");
     return shader;
+  }
+
+  // Fallout 4 names its BGSM or BGEM material file in the shader name.
+  std::string material_file(NiShader *shader) {
+    if (!shader || header.GetVersion().Stream() != 130)
+      return "";
+    const auto &name = shader->name.get();
+    auto tail = name.substr(name.size() < 5 ? 0 : name.size() - 5);
+    for (auto &c : tail)
+      if (c >= 'A' && c <= 'Z')
+        c = static_cast<char>(c - 'A' + 'a');
+    return tail == ".bgsm" || tail == ".bgem" ? name : "";
   }
 
   void validate_graph() {
@@ -341,10 +473,10 @@ struct Scene {
     std::ostream out(&buffer);
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.imbue(std::locale::classic());
-    out << std::setprecision(9)
-        << "{\"version\":1,\"nif_version\":\"20.2.0.7\",\"user_version\":12,"
-           "\"stream_version\":"
-        << header.GetVersion().Stream() << ",\"meshes\":[";
+    const auto &version = header.GetVersion();
+    out << std::setprecision(9) << "{\"version\":2,\"nif_version\":\""
+        << dotted(version.File()) << "\",\"user_version\":" << version.User()
+        << ",\"stream_version\":" << version.Stream() << ",\"meshes\":[";
     size_t vertices = 0, triangles = 0, meshes = 0;
     Vector3 minimum, maximum;
     std::vector<bool> seen(blocks.size());
@@ -383,10 +515,26 @@ struct Scene {
       std::vector<Vector3> positions, normals;
       std::vector<Vector2> uvs;
       std::vector<Triangle> indices;
-      require(shape->HasVertices(), "NIF shape has no vertex data");
+      if (dynamic_cast<NiGeometry *>(shape) && !shape->GetGeomData()) {
+        warning(id, "geometry data is missing or has the wrong type; the "
+                    "shape was skipped");
+        return;
+      }
+      if (!shape->HasVertices()) {
+        warning(id, "shape has no vertex data and was skipped");
+        return;
+      }
       require(vertices + shape->GetNumVertices() <= MAX_VERTICES,
               "NIF vertex limit is 250000");
-      require(triangles + shape->GetNumTriangles() <= MAX_TRIANGLES,
+      // nifly builds the whole triangle list to count strip triangles, and a
+      // 64 MiB file holds about 33 million, so bound them from the lengths.
+      auto strips = dynamic_cast<NiTriStripsData *>(shape->GetGeomData());
+      size_t bound = 0;
+      if (strips && strips->stripsInfo.hasPoints)
+        for (auto length : strips->stripsInfo.stripLengths)
+          bound += length > 2 ? length - 2 : 0;
+      require(triangles + (strips ? bound : shape->GetNumTriangles()) <=
+                  MAX_TRIANGLES,
               "NIF triangle limit is 500000");
       if (auto data = shape->GetGeomData()) {
         positions = data->vertices;
@@ -417,8 +565,11 @@ struct Scene {
       }
       require(positions.size() == shape->GetNumVertices(),
               "NIF vertex count is inconsistent");
-      require(shape->GetTriangles(indices) &&
-                  indices.size() == shape->GetNumTriangles(),
+      if (!shape->GetTriangles(indices)) {
+        warning(id, "geometry has no triangle list and was skipped");
+        return;
+      }
+      require(strips || indices.size() == shape->GetNumTriangles(),
               "NIF triangle count is inconsistent");
       require(normals.empty() || normals.size() == positions.size(),
               "NIF normal count is inconsistent");
@@ -516,6 +667,8 @@ struct Scene {
       }
       out << "],\"material\":{\"shader\":";
       string_json(out, shader ? shader->GetBlockName() : "");
+      out << ",\"file\":";
+      string_json(out, material_file(shader));
       out << ",\"textures\":[";
       if (shader && shader->HasTextureSet()) {
         auto textures = header.GetBlock(shader->TextureSetRef());

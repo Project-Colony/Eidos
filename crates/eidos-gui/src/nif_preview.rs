@@ -418,7 +418,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn real_nif_helper_parses_both_native_fixtures_and_rejects_invalid_input() {
+    fn real_nif_helper_parses_every_native_fixture_and_rejects_invalid_input() {
         let helper = helper().expect(
             "Build crates/eidos-nif-preview and put its output directory on PATH before GUI tests",
         );
@@ -427,6 +427,12 @@ pub(crate) mod tests {
             include_bytes!("../../../crates/eidos-nif-preview/tests/fixtures/le-valid.nif")
                 .as_slice(),
             include_bytes!("../../../crates/eidos-nif-preview/tests/fixtures/sse-valid.nif")
+                .as_slice(),
+            include_bytes!("../../../crates/eidos-nif-preview/tests/fixtures/fo3-valid.nif")
+                .as_slice(),
+            include_bytes!("../../../crates/eidos-nif-preview/tests/fixtures/fo4-valid.nif")
+                .as_slice(),
+            include_bytes!("../../../crates/eidos-nif-preview/tests/fixtures/ob-valid.nif")
                 .as_slice(),
         ] {
             let scene = parse_with_helper(bytes, &helper, &cancel).unwrap();
