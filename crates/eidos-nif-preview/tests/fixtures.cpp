@@ -238,8 +238,9 @@ int main(int argc, char **argv) {
       if (mode == "dangling")
         childPtr->childRefs.AddBlockRef(99999);
       if (mode == "skinned") {
-        // NiGeometry::SetSkinned is a no-op, so older games get a skin
-        // instance.
+        // NiShape::SetSkinned does nothing for NiTriShape (only BSTriShape
+        // overrides it). LE keeps its old bytes and relies on the shader flag;
+        // Fallout 3 and Oblivion get a skin instance.
         if (fo3 || ob)
           shape->SkinInstanceRef()->index =
               hdr.AddBlock(std::make_unique<NiSkinInstance>());
