@@ -253,6 +253,35 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert warnings[0].endswith("(NiSwitchNode): the active switch/LOD child is missing; "
                                     "nothing below this node is displayed"), warnings
         assert len(warnings) == 3 and all(w.endswith(hidden) for w in warnings[1:]), warnings
+        # Flags bit 0 hides the object and everything below it. The hidden
+        # shape has scale 0, which must not be reached.
+        hidden_objects = run(directory / f"{game}-hidden.nif")
+        assert hidden_objects["meshes"] == data["meshes"], hidden_objects["meshes"]
+        assert hidden_objects["bounds"] == data["bounds"], hidden_objects["bounds"]
+        warnings = hidden_objects["warnings"]
+        assert len(warnings) == 2 and warnings[0].endswith("): hidden shape was skipped"), warnings
+        assert warnings[1].endswith(hidden), warnings
+        # Editor markers are left out unless nothing else would be shown.
+        marked = run(directory / f"{game}-editor-marker.nif")
+        assert marked["meshes"] == data["meshes"] and marked["bounds"] == data["bounds"], marked["meshes"]
+        warnings = marked["warnings"]
+        assert len(warnings) == 1 and warnings[0].endswith("): editor marker is not displayed"), warnings
+        marker_only = run(directory / f"{game}-editor-marker-only.nif")
+        assert marker_only["meshes"] == [{**data["meshes"][0], "name": "editormarker"}], marker_only["meshes"]
+        assert marker_only["bounds"] == data["bounds"], marker_only["bounds"]
+        warnings = marker_only["warnings"]
+        assert len(warnings) == 1 and warnings[0].endswith(
+            "): the file has no other static geometry, so this editor marker is not hidden"), warnings
+        # A NaN, zero-scale or non-invertible transform skips the object and
+        # everything below it. The NaN sits on the parent node of the shape.
+        transform = " transform is not finite or has zero scale; this object and everything below it were skipped"
+        nan = run(directory / f"{game}-nan.nif")
+        assert not nan["meshes"] and nan["bounds"] is None
+        warnings = nan["warnings"]
+        assert len(warnings) == 2 and warnings[0].endswith("(NiNode):" + transform), warnings
+        assert warnings[1].endswith(hidden), warnings
+        for mode in ["singular", "singular-rotation"]:
+            skipped(directory / f"{game}-{mode}.nif", transform.lstrip())
         if property_list:
             # Draw mode 1 (counterclockwise only) is one-sided.
             stencil_ccw = run(directory / f"{game}-stencil-ccw.nif")["meshes"][0]["material"]
@@ -310,8 +339,8 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                 mesh, = other["meshes"]
                 assert mesh["block_type"] == kind, (mode, mesh["block_type"])
                 near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30]])
-        errors = [("bad-index","triangle"), ("nan","finite"), ("singular","singular"),
-                  ("cycle","cycle"), ("dangling","reference"), ("deep","depth"),
+        errors = [("bad-index","triangle"), ("nan-position","finite"), ("cycle","cycle"),
+                  ("dangling","reference"), ("deep","depth"),
                   ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
                   ("bad-utf8","UTF-8"), ("bad-alpha","alpha")]
         # One Oblivion texture path cannot reach the output limit.

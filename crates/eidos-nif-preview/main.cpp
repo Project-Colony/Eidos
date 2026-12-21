@@ -15,6 +15,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <strings.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -230,6 +231,19 @@ Vector3 normalized(Vector3 normal) {
   require(length > 1e-20, "zero or degenerate normal");
   return Vector3(float(normal.x / length), float(normal.y / length),
                  float(normal.z / length));
+}
+
+bool finite_vector(const Vector3 &v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+// Finite, with a nonzero scale and an invertible rotation.
+bool usable(const MatTransform &t) {
+  Matrix3 inverse;
+  return std::isfinite(t.scale) && std::abs(t.scale) >= 1e-12f &&
+         finite_vector(t.translation) && finite_vector(t.rotation[0]) &&
+         finite_vector(t.rotation[1]) && finite_vector(t.rotation[2]) &&
+         t.rotation.Invert(&inverse);
 }
 
 Matrix3 normal_matrix(const MatTransform &transform) {
@@ -544,6 +558,8 @@ struct Scene {
     size_t vertices = 0, triangles = 0, meshes = 0;
     Vector3 minimum, maximum;
     std::vector<bool> seen(blocks.size());
+    bool hideMarkers = true;
+    size_t markers = 0;
     std::function<void(uint32_t, const MatTransform &, unsigned)> visit;
     visit = [&](uint32_t id, const MatTransform &parent, unsigned depth) {
       require(id < blocks.size(), "NIF root reference is out of bounds");
@@ -556,8 +572,33 @@ struct Scene {
         warning(id, "scene object cannot be rendered");
         return;
       }
-      normal_matrix(object->transform);
+      // Flags bit 0 is Hidden: nothing at or below it is drawn. Visibility
+      // controllers are not evaluated.
+      if (object->flags & 1) {
+        if (dynamic_cast<NiShape *>(object))
+          warning(id, "hidden shape was skipped");
+        return;
+      }
+      // Editor-only geometry, matched ignoring ASCII case. The second walk
+      // below shows markers when nothing else would be displayed.
+      if (strncasecmp(object->name.get().c_str(), "EditorMarker", 12) == 0) {
+        if (hideMarkers) {
+          ++markers;
+          warning(id, "editor marker is not displayed");
+          return;
+        }
+        warning(id, "the file has no other static geometry, so this editor "
+                    "marker is not hidden");
+      }
       auto world = parent.ComposeTransforms(object->transform);
+      // Animated nodes can store NaN as their static pose, and some objects
+      // have scale 0: there is no static position to draw.
+      if (!usable(object->transform) || !usable(world)) {
+        warning(id, "transform is not finite or has zero scale; this object "
+                    "and everything below it were skipped");
+        return;
+      }
+      normal_matrix(object->transform);
       auto normalTransform = normal_matrix(world);
       if (auto node = dynamic_cast<NiNode *>(object)) {
         if (auto switchNode = dynamic_cast<NiSwitchNode *>(node)) {
@@ -774,11 +815,23 @@ struct Scene {
           << (alphaProperty ? unsigned(alphaProperty->threshold) : 0) << "}}";
     };
     MatTransform identity;
-    for (auto root : header.GetRootBlockIds())
-      visit(root, identity, 0);
-    for (uint32_t i = 0; i < blocks.size(); ++i)
-      if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
-        warning(i, "shape is not in the displayed scene and was skipped");
+    const auto parseWarnings = warnings.size();
+    auto walk = [&] {
+      for (auto root : header.GetRootBlockIds())
+        visit(root, identity, 0);
+      for (uint32_t i = 0; i < blocks.size(); ++i)
+        if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
+          warning(i, "shape is not in the displayed scene and was skipped");
+    };
+    walk();
+    // Marker-only files still show their markers. A walk that returned no
+    // mesh wrote nothing to out and left the counters at 0, so walk again.
+    if (!meshes && markers) {
+      warnings.resize(parseWarnings);
+      seen.assign(seen.size(), false);
+      hideMarkers = false;
+      walk();
+    }
     out << "],\"bounds\":";
     if (meshes) {
       out << "{\"min\":";

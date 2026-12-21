@@ -35,12 +35,14 @@ int main(int argc, char **argv) {
                                    "mirrored",
                                    "bad-index",
                                    "nan",
+                                   "nan-position",
                                    "cycle",
                                    "dangling",
                                    "skinned",
                                    "unsupported",
                                    "no-normals",
                                    "singular",
+                                   "singular-rotation",
                                    "shear",
                                    "deep",
                                    "many-vertices",
@@ -51,7 +53,10 @@ int main(int argc, char **argv) {
                                    "bad-utf8",
                                    "switch",
                                    "switch-out-of-range",
-                                   "lod"};
+                                   "lod",
+                                   "hidden",
+                                   "editor-marker",
+                                   "editor-marker-only"};
     modes.insert(modes.end(), game.extraModes.begin(), game.extraModes.end());
     for (const auto &mode : modes) {
       // Fallout 3 and Oblivion shaders have no UV transform, and one
@@ -82,6 +87,8 @@ int main(int argc, char **argv) {
         normals.resize(60000, Vector3(0, 0, 1));
         uvs.resize(60000);
       }
+      if (mode == "nan-position")
+        vertices[0].x = std::numeric_limits<float>::quiet_NaN();
       const auto normalsPtr = mode == "no-normals" ? nullptr : &normals;
       // CreateShapeFromData would write a Fallout 3 shader into an Oblivion
       // file and cannot make strips, so those games build geometry by hand.
@@ -242,10 +249,37 @@ int main(int argc, char **argv) {
       nif.SetParentNode(shape, parent);
       if (lod)
         addInactive(parent);
+      if (mode == "hidden") {
+        // The hidden shape's scale 0 must not be reached, and the shape under
+        // the hidden node is reported as outside the displayed scene.
+        auto ordered = std::make_unique<BSOrderedNode>();
+        auto orderedPtr = ordered.get();
+        childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(ordered)));
+        auto hidden = makeShape("Hidden");
+        hidden->flags |= 1;
+        hidden->transform.scale = 0;
+        hidden->transform.translation = Vector3(1000, 0, 0);
+        nif.SetParentNode(hidden, orderedPtr);
+        auto hiddenNode = std::make_unique<NiNode>();
+        auto hiddenNodePtr = hiddenNode.get();
+        hiddenNode->flags |= 1;
+        childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(hiddenNode)));
+        nif.SetParentNode(makeShape("Under hidden node"), hiddenNodePtr);
+      }
+      if (mode == "editor-marker") {
+        auto marker = makeShape("EditorMarker:0");
+        marker->transform.translation = Vector3(1000, 0, 0);
+        nif.SetParentNode(marker, childPtr);
+      }
+      // Lowercase: the name rule ignores ASCII case.
+      if (mode == "editor-marker-only")
+        shape->name.get() = "editormarker";
       if (mode == "mirrored")
         shape->transform.scale = -1;
       if (mode == "singular")
         shape->transform.scale = 0;
+      if (mode == "singular-rotation")
+        shape->transform.rotation = Matrix3(1, 0, 0, 0, 1, 0, 0, 0, 0);
       if (mode == "shear") {
         root->transform.Clear();
         childPtr->transform.Clear();
@@ -255,8 +289,9 @@ int main(int argc, char **argv) {
         triangles[0].p3 = 9;
         shape->SetTriangles(triangles);
       }
+      // On the parent node, so the shape below it is skipped too.
       if (mode == "nan")
-        shape->transform.translation.x =
+        childPtr->transform.translation.x =
             std::numeric_limits<float>::quiet_NaN();
       if (mode == "cycle")
         childPtr->childRefs.AddBlockRef(nif.GetBlockID(root));
