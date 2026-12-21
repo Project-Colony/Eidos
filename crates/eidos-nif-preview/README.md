@@ -26,15 +26,32 @@ and 64 MiB of decoded pixels. Each texture is drawn from its first mip of at mos
 that budget. A texture whose smallest mip is still larger than 4096 pixels is
 reported unsupported. Cube/array diffuse textures are unsupported.
 
-`nif-preview-fixtures output-directory` creates synthetic LE/SSE files for tests and GUI smoke checks. They contain a triangle and synthetic texture references, with no redistributed game content. Tests assert fixed world-space coordinates, rather than merely round-tripping parser output.
+The GUI looks up slot 0 under `textures/`, lowercase, with `/` separators. A path
+without a `textures` folder gets `textures/` in front (`Clutter\Bucket.dds`), and a
+path with one is cut to its first `textures` folder (`Data\Textures\a.dds`,
+`C:\Games\Oblivion\Data\Textures\a.dds`). Any other extension is replaced by
+`.dds`, because only DDS is decoded and the engines load the `.dds` of a `.tga`
+or `.bmp` name. Paths with `..`, a drive letter left after the cut, or a leading
+`/` and no `textures` folder are rejected with a warning. For Fallout 4 the GUI
+also reads the BGSM or BGEM file named in `material.file`, looked up the same way
+under `materials/` (at most 64 files, 64 KiB each, BGSM/BGEM versions 1 and 2). Its
+first texture replaces slot 0. Its two-sided flag can set `double_sided`, but
+never clears it. A missing or unreadable material leaves the NIF slot 0 in place
+with a warning; a material whose first texture is empty leaves it without one.
+UV transforms, alpha settings and the later texture slots of the material are not
+applied.
 
-## Protocol version 1
+`nif-preview-fixtures output-directory` creates synthetic files for Skyrim LE, Skyrim SE, Fallout 3, Fallout 4 and Oblivion; New Vegas uses the Fallout 3 header values. They contain a triangle and synthetic texture and material references, with no redistributed game content. Tests assert fixed world-space coordinates, rather than merely round-tripping parser output. One valid file per game is checked in under `tests/fixtures/`: the generator must reproduce it byte for byte, and the helper output for it must equal `crates/eidos-gui/tests/fixtures/nif_render_<game>.json`. For the Oblivion valid, embedded-texture and strips fixtures, the test also adds up block lengths computed from nif.xml field rules and requires the sum to match the file length, a check that shares no code with nifly.
+
+## Protocol version 2
 
 The sole argument is an input file path. It must be a regular file, not a symlink. The helper reads it once, checks size/change metadata, opens no referenced textures, and writes one UTF-8 JSON object to stdout only after complete success. Exit 0 indicates complete output; nonzero indicates failure with a short reason on stderr. The caller must reject nonzero exits, signals, invalid JSON and missing output. CPU-limit termination may have no stderr. Apply a 15-second wall timeout and capture stdout up to 64 MiB plus a byte to detect overflow. The input should be a private temporary file populated from the already validated archive/loose byte source.
 
+The GUI accepts only `version` 2. A protocol 1 helper left on `PATH` by an older Eidos build makes every preview fail with a message saying the helper does not match this Eidos build; install both from the same release, or rebuild the helper.
+
 ```json
 {
-  "version": 1,
+  "version": 2,
   "nif_version": "20.2.0.7",
   "user_version": 12,
   "stream_version": 83,
@@ -49,6 +66,7 @@ The sole argument is an input file path. It must be a regular file, not a symlin
     "triangles": [[0,1,2]],
     "material": {
       "shader": "BSLightingShaderProperty",
+      "file": "",
       "textures": ["textures\\synthetic\\diffuse.dds", "textures\\synthetic\\normal.dds"],
       "alpha": 0.5,
       "double_sided": true,
@@ -60,13 +78,64 @@ The sole argument is an input file path. It must be a regular file, not a symlin
 }
 ```
 
-Stream 83 is Skyrim LE; 100 is SSE. Meshes retain file/scene traversal order. Triangle indices are zero-based within each mesh. Positions and normals are in NIF world coordinates, with parent transforms composed in order. Normals use inverse transpose and normalization; mirrored transforms swap the second and third triangle indices. Missing normals are area-weighted from triangles, with a visible warning; unused or degenerate vertices fall back to +Z with another warning. UVs retain NIF orientation with the lighting shader's UV scale/offset applied. Missing UVs produce `[]`. Texture strings retain their original slot positions and spelling; diffuse is slot 0, normal slot 1. No texture is resolved by the helper.
+`nif_version`, `user_version` and `stream_version` are the values in the file header. The helper reads them from the raw bytes before nifly parses the header, and the GUI checks the same list:
 
-Material alpha, double-sided state, and raw `NiAlphaProperty` flags/threshold are preserved for the renderer. Empty shader/texture slots remain empty. Missing textures are a caller diagnostic. Bounds span the returned world-space positions; `bounds` is `null` when no mesh can be returned. An empty `meshes` array must be displayed as unavailable static geometry, with the warnings retained.
+| Game | `nif_version` | `user_version` | `stream_version` |
+|---|---|---:|---|
+| Oblivion | 20.0.0.4 | 10 or 11 | 11 |
+| Oblivion | 20.0.0.5 | 11 | 11 |
+| Fallout 3, New Vegas | 20.2.0.7 | 11 | 14 to 34 |
+| Skyrim LE | 20.2.0.7 | 12 | 83 |
+| Skyrim SE | 20.2.0.7 | 12 | 100 |
+| Fallout 4 | 20.2.0.7 | 12 | 130 |
+
+Any other version fails with a message that names the value found and lists the supported ones. This covers Morrowind (4.0.0.2), Oblivion 10.x files, 20.0.0.5 with user version 10, Fallout 4 development streams 131 to 139, Fallout 76 (stream 155) and Starfield (streams 172 to 175). Big-endian files fail with `unsupported NIF endian`.
+
+Meshes retain file/scene traversal order. `block_type` is one of `NiTriShape`, `NiTriStrips`, `BSTriShape`, `BSSegmentedTriShape`, `BSSubIndexTriShape` and `BSMeshLODTriShape`; the GUI rejects any other name, so this list and the allowlist in `crates/eidos-gui/src/nif_render.rs` change together. Strips are returned as a triangle list. Triangle indices are zero-based within each mesh. Positions and normals are in NIF world coordinates, with parent transforms composed in order. Normals use inverse transpose and normalization; mirrored transforms swap the second and third triangle indices. Missing normals are area-weighted from triangles, with a visible warning; unused or degenerate vertices fall back to +Z with another warning. UVs retain NIF orientation with the shader's UV scale/offset applied; only Skyrim and Fallout 4 shaders store them. Missing UVs produce `[]`. No texture is resolved by the helper.
+
+`material.shader` is the class name of the shape's shader. Skyrim and Fallout 4 shapes name it through their shader reference. Fallout 3, New Vegas and Oblivion shapes keep every property in one list; the helper takes the first shader property there other than `NiMaterialProperty`, else the `NiMaterialProperty`, so Oblivion shapes report `NiMaterialProperty`.
+
+Slot 0 of `material.textures` is the diffuse texture for every game. The helper fills the list from the first source that applies, in the order nifly's `NifFile::GetTextureSlot` uses:
+
+1. A shader with a texture set: `BSLightingShaderProperty` (Skyrim, Fallout 4), `BSShaderPPLightingProperty` or `Lighting30ShaderProperty` (Fallout 3, New Vegas). Every slot is returned in file order, at most 16. The GUI uses only slot 0.
+2. `BSEffectShaderProperty`: its source texture.
+3. `BSShaderNoLightingProperty` (Fallout 3, New Vegas): its base texture. Whether the engine treats it as a diffuse has not been checked on game files.
+4. An `NiTexturingProperty` with a base texture (Oblivion): the file name of its `NiSourceTexture`. A texture embedded in the NIF as `NiPixelData` is not shown; the list is `[]` and the warning is `embedded texture is not displayed`.
+5. Otherwise `[]`.
+
+Texture strings keep their original spelling, and empty slots stay empty. `material.file` is `""` except in Fallout 4 files, where it holds the shader name when that name ends in `.bgsm` or `.bgem` (ASCII case-insensitive). The GUI then reads that material, as described above.
+
+`alpha` is the `NiMaterialProperty` alpha when the shape has one, else the shader's alpha, else 1. `alpha_flags` and `alpha_threshold` are the raw `NiAlphaProperty` values, or 0 without one. Skyrim and Fallout 4 take `double_sided` from the shader flag. Fallout 3, New Vegas and Oblivion take it from the `NiStencilProperty` draw mode (its `drawMode` field up to 20.0.0.5, bits 10 and 11 of its flags later): mode 3 (both faces) and mode 2 (clockwise, back faces only) give `true`, so the preview never culls front faces. Other modes and shapes without a stencil property give `false`. Missing textures are a caller diagnostic. Bounds span the returned world-space positions; `bounds` is `null` when no mesh can be returned. An empty `meshes` array must be displayed as unavailable static geometry, with the warnings retained.
+
+An `NiSwitchNode` shows only the child its `index` names. An `NiLODNode` shows child 0, taken as the full-detail level; that choice has not been checked on game files. A node with more than one child reference adds the warning `only the active switch/LOD child is displayed`, and every shape under the other children is reported with `shape is not in the displayed scene and was skipped`. When the chosen child is empty or the index is out of range, nothing below the node is shown and a warning says so. Graph validation still walks every child, so a cycle or bad reference in a hidden child fails the file.
 
 ## Supported scope and limits
 
-Supported version: little-endian 20.2.0.7, user version 12, stream 83/100. Supported blocks: `NiNode`, `BSFadeNode`, `NiTriShape`, `NiTriShapeData`, `BSTriShape`, `BSLightingShaderProperty`, `BSShaderTextureSet`, `NiAlphaProperty`. Other blocks are explicitly reported by block index/type and skipped. Shapes outside the root scene are reported and skipped. Skinned shapes are skipped, including shader-marked skinning. Animation, bone posing, collision, particles, LOD/switch node semantics, vertex colors, other shader families and full engine shader effects are not evaluated. This helper is a static geometry backend; GUI interaction/rendering is separate.
+Supported versions are the ones in the table above, little-endian only. Supported blocks:
+
+- Nodes: `NiNode`, `BSFadeNode`, `BSMultiBoundNode`, `BSOrderedNode`, `BSLeafAnimNode`, `BSTreeNode`, `BSValueNode`, `NiBillboardNode`, `NiBSAnimationNode`, `NiSwitchNode`, `NiLODNode`. Apart from the switch and LOD rule, all are drawn as plain nodes; billboards do not turn to face the camera.
+- Geometry: `NiTriShape`, `NiTriShapeData`, `NiTriStrips`, `NiTriStripsData`, `BSSegmentedTriShape`, `BSTriShape`, `BSSubIndexTriShape`, `BSMeshLODTriShape`. `BSMeshLODTriShape` returns every triangle it stores.
+- Properties: `NiAlphaProperty`, `NiMaterialProperty`, `NiStencilProperty`, `NiTexturingProperty`, `NiSourceTexture`, `BSShaderTextureSet`, `BSLightingShaderProperty`, `BSEffectShaderProperty`, `BSShaderPPLightingProperty`, `Lighting30ShaderProperty`, `BSShaderNoLightingProperty`.
+
+Other blocks are reported by block index/type with `unsupported block skipped` and left out. Oblivion shapes with normal maps usually carry an `NiBinaryExtraData` tangent block, and each one adds this warning.
+
+Files from 20.2.0.5 on (Fallout 3 and later) store the size of every block. Unsupported blocks are skipped by that size, and a supported block must parse to exactly its stored size. Oblivion files (20.0.0.4 and 20.0.0.5) have no block sizes. The helper parses every block in order from one stream with nifly's parser for its type, then drops the blocks outside the list above with the same warning. A block type nifly has no parser for fails the whole file (`files before 20.2.0.5 have no block sizes, so it cannot be skipped`). There is no per-block size check on this path: the footer must end exactly at the end of the file, and that is the only framing check. A nifly parser that reads the wrong number of bytes either misreads every later block or fails at the footer.
+
+On the Oblivion path every registered nifly parser (collision, controllers, particles, `NiPixelData`) runs on untrusted bytes, and some resize a container from a count in the file before reading any element: `NiPixelData` does this with its face count. Fallout 4 `BSTriShape` does the same with its 32-bit triangle count on the sized path. The 512 MiB address-space limit (`RLIMIT_AS`) and the 10-second CPU limit are what contain these allocations. `tests/test_preview.py` feeds Fallout 4 triangle counts of 0xFFFFFFFF and 80,000,000 and an `NiPixelData` face count of 10,000,000, and expects each to exit nonzero with no output. Do not raise or remove these limits without first bounding those counts in the helper.
+
+Before 20.1.0.3 (Oblivion), names and texture paths are stored inline instead of in the header string table. nifly cuts an inline string at 2048 bytes without reporting it, so the helper rejects any inline string of 2048 bytes or more (`NIF inline string limit is 2047 bytes`).
+
+Shapes outside the displayed scene are reported and skipped. Skinned shapes are skipped with a warning, whether a skin instance, the vertex format or the shader marks them. A shape whose geometry data link is missing or has the wrong type, that has no vertex data, or that has no triangle list is skipped with a warning, and the rest of the file still renders. Strip triangle counts are computed from the strip lengths and checked against the triangle limit before nifly converts the strips. This helper is a static geometry backend; GUI interaction/rendering is separate.
+
+Not supported:
+
+- Versions outside the table above, such as Morrowind, Oblivion 10.x, Fallout 76 and Starfield files. They are rejected as described above.
+- Skinned meshes, animation, bone posing, collision, particles, `NiLines`, `BSDynamicTriShape` and `BSLODTriShape` (Skyrim LE trees).
+- Vertex colors (reported with a warning), normal maps, engine shader effects, and sky, tile, tall grass, water and other shader types.
+- Textures embedded as `NiPixelData`, and the texture transforms and UV set choice of `NiTexturingProperty`.
+- Properties on parent nodes. Gamebryo applies them to the shapes below; the helper reads only the shape's own properties, so a Fallout 3 or Oblivion shape whose properties sit on a parent `NiNode` renders untextured, single-sided, with alpha 1.
+- Second UV sets: a `BSTriShape` with a second UV layout is an error, and older geometry shows the first set with a warning.
+- Names and texture paths that are not UTF-8, such as cp1252 names in Oblivion or Fallout 3 mod meshes. They fail the whole file.
 
 | Limit | Maximum |
 |---|---:|
@@ -76,10 +145,11 @@ Supported version: little-endian 20.2.0.7, user version 12, stream 83/100. Suppo
 | CPU time | 10 seconds |
 | Blocks / header strings | 20,000 each |
 | String / block-type bytes | 4,096 / 128 |
+| Inline string bytes (before 20.1.0.3) | 2,047 |
 | Root scene depth | 256 edges |
 | Returned meshes | 1,024 |
 | Returned vertices / triangles | 250,000 / 500,000 |
 | Texture slots per material | 16 |
 | Absolute position/UV/transform component | 1e9 |
 
-Malformed references, cycles, duplicate parents/roots, incomplete or extra block bytes, invalid indices, inconsistent vertex layouts/sizes, nonfinite geometry and singular transforms are errors. Limits are errors with no partial successful mesh output. Legacy non-UTF-8 names/texture paths are rejected explicitly. Second-UV SSE layouts are unsupported. The isolated helper and process limits contain parser resource use; they are not a general filesystem/network security sandbox. No files are written by the helper.
+Malformed references, cycles, duplicate parents/roots, incomplete or extra block bytes, invalid indices, inconsistent vertex layouts/sizes, nonfinite geometry and singular transforms are errors. Limits are errors with no partial successful mesh output. The isolated helper and process limits contain parser resource use; they are not a general filesystem/network security sandbox. No files are written by the helper.
