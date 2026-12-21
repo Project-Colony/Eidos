@@ -1167,8 +1167,9 @@ mod tests {
 
     #[test]
     fn palette_gradient_colors_the_texel_by_its_green_and_the_scale() {
-        // Columns follow the texel's green, rows the scale: (0,0) blue, (1,0)
-        // green, (0,1) black, (1,1) red.
+        // Columns follow the texel's green, rows the scale. The gradient is 2
+        // wide and 3 tall so a width/height swap reads another texel: row 0
+        // blue, green; row 1 yellow, cyan; row 2 black, red.
         let draw = |texel: [u8; 4], flags: u16, scale: Option<f32>, gradient: bool| {
             let mut card = mesh(0.0, "remap", 1.0);
             card["material"]["alpha_flags"] = json!(flags);
@@ -1181,6 +1182,8 @@ mod tests {
                 let rgba = [
                     [0, 0, 255, 255],
                     [0, 255, 0, 255],
+                    [255, 255, 0, 255],
+                    [0, 255, 255, 255],
                     [0, 0, 0, 255],
                     [255, 0, 0, 255],
                 ];
@@ -1188,7 +1191,7 @@ mod tests {
                     "textures/grad.dds".into(),
                     Texture {
                         width: 2,
-                        height: 2,
+                        height: 3,
                         rgba: rgba.concat(),
                     },
                 );
@@ -1201,6 +1204,11 @@ mod tests {
         assert_eq!(draw(remap, 0, Some(1.0), true), [255, 0, 0, 255]);
         assert_eq!(draw(remap, 0, Some(1.5), true), [255, 0, 0, 255]);
         assert_eq!(draw(remap, 0, Some(0.25), true), [0, 255, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(0.5), true), [0, 255, 255, 255]);
+        assert_eq!(
+            draw([200, 0, 40, 255], 0, Some(0.5), true),
+            [255, 255, 0, 255]
+        );
         assert_eq!(draw(remap, 0, Some(-1.0), true), [0, 255, 0, 255]);
         assert_eq!(draw([200, 0, 40, 255], 0, Some(1.0), true), [0, 0, 0, 255]);
         // Green 127 / 255 falls in column 0, 128 / 255 in column 1.
