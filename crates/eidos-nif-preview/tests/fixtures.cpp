@@ -50,7 +50,8 @@ int main(int argc, char **argv) {
                                    "duplicate-parent",
                                    "bad-utf8",
                                    "switch",
-                                   "switch-out-of-range"};
+                                   "switch-out-of-range",
+                                   "lod"};
     modes.insert(modes.end(), game.extraModes.begin(), game.extraModes.end());
     for (const auto &mode : modes) {
       // Fallout 3 and Oblivion shaders have no UV transform, and one
@@ -93,6 +94,8 @@ int main(int argc, char **argv) {
           auto lod = std::make_unique<BSMeshLODTriShape>();
           lod->Create(hdr.GetVersion(), &vertices, &triangles, &uvs,
                       normalsPtr);
+          // The BSTriShape constructor marks the vertex format as skinned.
+          lod->SetSkinned(false);
           lod->name.get() = name;
           lod->lodSize0 = 1;
           lod->ShaderPropertyRef()->index = created->ShaderPropertyRef()->index;
@@ -202,21 +205,34 @@ int main(int argc, char **argv) {
       auto childId = hdr.AddBlock(std::move(child));
       root->childRefs.AddBlockRef(childId);
       NiNode *parent = childPtr;
-      if (mode == "switch" || mode == "switch-out-of-range") {
-        // Child 0 holds a second shape that must stay hidden; child 1 is the
-        // golden triangle. Index 7 names no child at all.
-        auto switchNode = std::make_unique<NiSwitchNode>();
-        switchNode->name.get() = "Switch";
-        switchNode->index = mode == "switch" ? 1 : 7;
+      const bool lod = mode == "lod";
+      // A switch node holds a second shape that must stay hidden, as child 0
+      // before the golden triangle. Index 7 names no child at all. NiLODNode
+      // shows child 0, so its golden triangle comes first and index 1 is
+      // ignored.
+      auto addInactive = [&](NiNode *node) {
         auto inactive = std::make_unique<NiNode>();
         auto inactivePtr = inactive.get();
         inactive->name.get() = "Inactive";
-        switchNode->childRefs.AddBlockRef(hdr.AddBlock(std::move(inactive)));
+        node->childRefs.AddBlockRef(hdr.AddBlock(std::move(inactive)));
+        nif.SetParentNode(makeShape("Inactive \"triangle\""), inactivePtr);
+      };
+      if (mode == "switch" || mode == "switch-out-of-range" || lod) {
+        std::unique_ptr<NiSwitchNode> switchNode;
+        if (lod)
+          switchNode = std::make_unique<NiLODNode>();
+        else
+          switchNode = std::make_unique<NiSwitchNode>();
+        switchNode->name.get() = "Switch";
+        switchNode->index = mode == "switch-out-of-range" ? 7 : 1;
         parent = switchNode.get();
         childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(switchNode)));
-        nif.SetParentNode(makeShape("Inactive \"triangle\""), inactivePtr);
+        if (!lod)
+          addInactive(parent);
       }
       nif.SetParentNode(shape, parent);
+      if (lod)
+        addInactive(parent);
       if (mode == "mirrored")
         shape->transform.scale = -1;
       if (mode == "singular")

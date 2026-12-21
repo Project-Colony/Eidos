@@ -789,9 +789,9 @@ mod tests {
 
     #[test]
     fn native_fixtures_preserve_world_geometry_and_texture_slots() {
-        // Fallout 3 and Oblivion shaders sit in the property list, which the
-        // helper does not read yet, so those meshes carry no texture.
-        for (json, kind, textured) in [
+        // Every game names the diffuse texture in slot 0; Oblivion has no
+        // normal map slot.
+        for (json, kind, normal_slot) in [
             (
                 include_bytes!("../tests/fixtures/nif_render_le.json").as_slice(),
                 "NiTriShape",
@@ -805,7 +805,7 @@ mod tests {
             (
                 include_bytes!("../tests/fixtures/nif_render_fo3.json").as_slice(),
                 "NiTriShape",
-                false,
+                true,
             ),
             (
                 include_bytes!("../tests/fixtures/nif_render_fo4.json").as_slice(),
@@ -827,13 +827,14 @@ mod tests {
                 [[10.0, 22.0, 30.0], [10.0, 24.0, 30.0], [8.0, 22.0, 30.0]]
             );
             assert_eq!(mesh.triangles, [[0, 1, 2]]);
-            if textured {
+            assert_eq!(mesh.material.textures.len() > 1, normal_slot);
+            if normal_slot {
                 assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
-                assert_eq!(
-                    mesh.diffuse_key.as_deref(),
-                    Some("textures/synthetic/diffuse.dds")
-                );
             }
+            assert_eq!(
+                mesh.diffuse_key.as_deref(),
+                Some("textures/synthetic/diffuse.dds")
+            );
             let frame = render(&scene, top(), &HashMap::new(), &AtomicBool::new(false)).unwrap();
             assert!(frame
                 .rgba

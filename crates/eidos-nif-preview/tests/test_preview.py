@@ -205,13 +205,16 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         path = directory / name
         path.write_bytes(data)
         return path
-    games = [("le", "20.2.0.7", 12, 83, "NiTriShape"), ("sse", "20.2.0.7", 12, 100, "BSTriShape"),
-             ("fo3", "20.2.0.7", 11, 34, "NiTriShape"), ("fo4", "20.2.0.7", 12, 130, "BSSubIndexTriShape"),
-             ("ob", "20.0.0.5", 11, 11, "NiTriShape")]
-    for game, nif_version, user, stream, block_type in games:
-        # Fallout 3 and Oblivion keep shaders in the property list, which the
-        # helper does not read yet: their meshes have no material here.
-        shader_ref = game not in ("fo3", "ob")
+    lighting = "BSLightingShaderProperty"
+    games = [("le", "20.2.0.7", 12, 83, "NiTriShape", lighting),
+             ("sse", "20.2.0.7", 12, 100, "BSTriShape", lighting),
+             ("fo3", "20.2.0.7", 11, 34, "NiTriShape", "BSShaderPPLightingProperty"),
+             ("fo4", "20.2.0.7", 12, 130, "BSSubIndexTriShape", lighting),
+             ("ob", "20.0.0.5", 11, 11, "NiTriShape", "NiMaterialProperty")]
+    diffuse, normal = "textures\\synthetic\\diffuse.dds", "textures\\synthetic\\normal.dds"
+    for game, nif_version, user, stream, block_type, shader in games:
+        # Fallout 3 and Oblivion keep their properties in the property list.
+        property_list = game in ("fo3", "ob")
         data = run(directory / f"{game}-valid.nif")
         assert data["version"] == 2, data["version"]
         assert (data["nif_version"], data["user_version"], data["stream_version"]) == (nif_version, user, stream)
@@ -224,13 +227,36 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert mesh["triangles"] == [[0,1,2]]
         assert data["bounds"] == {"min":[8,22,30], "max":[10,24,30]}
         material = mesh["material"]
+        assert material["shader"] == shader, material
         assert material["file"] == ("materials\\synthetic\\triangle.bgsm" if game == "fo4" else ""), material
-        if shader_ref:
-            assert material["textures"][:2] == ["textures\\synthetic\\diffuse.dds", "textures\\synthetic\\normal.dds"]
-            assert material["double_sided"] and material["alpha"] == 0.5
-            assert material["alpha_flags"] == 4845 and material["alpha_threshold"] == 42
+        # Oblivion gives only the NiTexturingProperty base texture.
+        assert material["textures"][:2] == ([diffuse] if game == "ob" else [diffuse, normal]), material
+        assert material["double_sided"] and material["alpha"] == 0.5
+        assert material["alpha_flags"] == 4845 and material["alpha_threshold"] == 42
+        if not property_list:
             uv_transform = run(directory / f"{game}-uv-transform.nif")["meshes"][0]
             near(uv_transform["uvs"], [[0.25,0.5], [2.25,0.5], [0.25,3.5]])
+        # A switch shows child `index`, an LOD node child 0. The other child
+        # holds a second shape, which is reported as hidden.
+        hidden = "): shape is not in the displayed scene and was skipped"
+        for mode, node in [("switch", "NiSwitchNode"), ("lod", "NiLODNode")]:
+            switched = run(directory / f"{game}-{mode}.nif")
+            shown, = switched["meshes"]
+            assert shown["name"] == 'Synthetic "triangle"', (mode, shown["name"])
+            near(shown["positions"], [[10,22,30], [10,24,30], [8,22,30]])
+            warnings = switched["warnings"]
+            assert len(warnings) == 2 and warnings[1].endswith(hidden), (mode, warnings)
+            assert warnings[0].endswith(f"({node}): only the active switch/LOD child is displayed"), warnings
+        out_of_range = run(directory / f"{game}-switch-out-of-range.nif")
+        warnings = out_of_range["warnings"]
+        assert not out_of_range["meshes"] and out_of_range["bounds"] is None
+        assert warnings[0].endswith("(NiSwitchNode): the active switch/LOD child is missing; "
+                                    "nothing below this node is displayed"), warnings
+        assert len(warnings) == 3 and all(w.endswith(hidden) for w in warnings[1:]), warnings
+        if property_list:
+            # Draw mode 1 (counterclockwise only) is one-sided.
+            stencil_ccw = run(directory / f"{game}-stencil-ccw.nif")["meshes"][0]["material"]
+            assert not stencil_ccw["double_sided"], stencil_ccw
         mirrored = run(directory / f"{game}-mirrored.nif")["meshes"][0]
         near(mirrored["positions"], [[10,22,30], [10,20,30], [12,22,30]])
         near(mirrored["normals"], [[0,0,-1]] * 3)
@@ -252,16 +278,57 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             assert mesh["block_type"] == "NiTriStrips", mesh["block_type"]
             near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30], [8,24,30]])
             assert mesh["triangles"] == [[0,1,2], [1,3,2]]
+        if game == "fo3":
+            # The shader bit that means two-sided on later games is refraction
+            # tint here, and this file has no stencil property.
+            refraction = run(directory / "fo3-refraction-flag.nif")["meshes"][0]["material"]
+            assert not refraction["double_sided"], refraction
+            no_lighting = run(directory / "fo3-nolighting.nif")["meshes"][0]["material"]
+            assert no_lighting["shader"] == "BSShaderNoLightingProperty", no_lighting
+            assert no_lighting["textures"] == [diffuse], no_lighting
+        if game == "ob":
+            embedded = run(directory / "ob-embedded.nif")
+            mesh, = embedded["meshes"]
+            assert mesh["material"]["textures"] == [], mesh["material"]
+            near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30]])
+            assert embedded["warnings"][-1].endswith("(NiTriShape): embedded texture is not displayed"), embedded
+        if game == "fo4":
+            effect = run(directory / "fo4-effect.nif")["meshes"][0]["material"]
+            assert effect["shader"] == "BSEffectShaderProperty", effect
+            assert effect["file"] == "materials\\synthetic\\glow.bgem", effect
+            assert effect["textures"] == ["textures\\synthetic\\glow.dds"], effect
+            for mode, kind in [("full-precision", "BSSubIndexTriShape"), ("meshlod", "BSMeshLODTriShape")]:
+                other = run(directory / f"fo4-{mode}.nif")
+                assert not other["warnings"], (mode, other["warnings"])
+                mesh, = other["meshes"]
+                assert mesh["block_type"] == kind, (mode, mesh["block_type"])
+                near(mesh["positions"], [[10,22,30], [10,24,30], [8,22,30]])
         errors = [("bad-index","triangle"), ("nan","finite"), ("singular","singular"),
                   ("cycle","cycle"), ("dangling","reference"), ("deep","depth"),
                   ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
-                  ("bad-utf8","UTF-8")]
-        if shader_ref:
-            errors += [("bad-alpha","alpha"), ("output-limit","JSON output limit")]
+                  ("bad-utf8","UTF-8"), ("bad-alpha","alpha")]
+        # One Oblivion texture path cannot reach the output limit.
+        if game != "ob":
+            errors += [("output-limit","JSON output limit")]
         for mode, reason in errors:
             run(directory / f"{game}-{mode}.nif", reason)
         original = (directory / f"{game}-valid.nif").read_bytes()
         blocks, size_table, footer = layout(original)
+        if property_list:
+            # Draw mode 2 (clockwise only) is shown two-sided, 0 (application
+            # default) one-sided. Oblivion ends the stencil block with a u32
+            # draw mode; Fallout 3 keeps it in bits 10-11 of the u16 flags,
+            # followed by the u32 stencil ref and mask.
+            (_, offset, size), = blocks["NiStencilProperty"]
+            for draw, expected in [(2, True), (0, False)]:
+                corrupt = bytearray(original)
+                if game == "ob":
+                    struct.pack_into("<I", corrupt, offset + size - 4, draw)
+                else:
+                    flags, = struct.unpack_from("<H", original, offset + size - 10)
+                    struct.pack_into("<H", corrupt, offset + size - 10, flags & ~0x0C00 | draw << 10)
+                material = run(write("mutated.nif", corrupt))["meshes"][0]["material"]
+                assert material["double_sided"] is expected, (game, draw)
         shape_index, shape_offset, shape_size = blocks[block_type][0]
         mutations = [(footer + 4, 999999, "reference")]
         # Oblivion strings are inline and its blocks have no sizes.

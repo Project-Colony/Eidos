@@ -417,14 +417,77 @@ struct Scene {
     }
   }
 
+  // Fallout 3 and Oblivion keep every property in this list; nifly reads it
+  // only for stream <= 34, so it is empty for later games.
+  template <class T> T *property(NiShape *shape) {
+    for (auto &entry : shape->propertyRefs)
+      if (auto block = header.GetBlock<T>(entry))
+        return block;
+    return nullptr;
+  }
+
   NiShader *shader_for(NiShape *shape) {
     auto ref = shape->ShaderPropertyRef();
-    if (!ref || ref->IsEmpty())
-      return nullptr;
-    auto shader = header.GetBlock<NiShader>(ref);
-    require(shader || dynamic_cast<NiUnknown *>(blocks[ref->index].get()),
-            "NIF shader reference has the wrong type");
-    return shader;
+    if (ref && !ref->IsEmpty()) {
+      auto shader = header.GetBlock<NiShader>(ref);
+      require(shader || dynamic_cast<NiUnknown *>(blocks[ref->index].get()),
+              "NIF shader reference has the wrong type");
+      return shader;
+    }
+    // Same preference as NifFile::GetShader: NiMaterialProperty is the
+    // shader only when no other shader property is present.
+    for (auto &entry : shape->propertyRefs) {
+      auto shader = header.GetBlock<NiShader>(entry);
+      if (shader && !dynamic_cast<NiMaterialProperty *>(shader))
+        return shader;
+    }
+    return property<NiMaterialProperty>(shape);
+  }
+
+  // Slot 0 is the diffuse texture for every game. Same order as
+  // NifFile::GetTextureSlot.
+  std::vector<std::string> textures_for(NiShape *shape, NiShader *shader,
+                                        uint32_t id) {
+    std::vector<std::string> result;
+    if (shader && shader->HasTextureSet()) {
+      auto textures = header.GetBlock(shader->TextureSetRef());
+      require(textures != nullptr,
+              "NIF texture set reference has the wrong type");
+      require(textures->textures.size() <= 16, "NIF texture slot limit is 16");
+      for (auto &texture : textures->textures)
+        result.push_back(texture.get());
+    } else if (auto effect = dynamic_cast<BSEffectShaderProperty *>(shader)) {
+      result.push_back(effect->sourceTexture.get());
+    } else if (auto noLighting =
+                   dynamic_cast<BSShaderNoLightingProperty *>(shader)) {
+      result.push_back(noLighting->baseTexture.get());
+    } else if (auto texturing = property<NiTexturingProperty>(shape);
+               texturing && texturing->hasBaseTex) {
+      if (auto source = header.GetBlock(texturing->baseTex.sourceRef)) {
+        if (source->useExternal)
+          result.push_back(source->fileName.get());
+        else
+          warning(id, "embedded texture is not displayed");
+      }
+    }
+    return result;
+  }
+
+  bool double_sided(NiShape *shape, NiShader *shader) {
+    const auto &version = header.GetVersion();
+    if (version.Stream() > 34)
+      return shader && shader->IsDoubleSided();
+    // Fallout 3 uses that shader bit for refraction tint, and Oblivion has
+    // no such bit: the stencil property sets the faces drawn.
+    auto stencil = property<NiStencilProperty>(shape);
+    if (!stencil)
+      return false;
+    const uint32_t draw = version.File() <= V20_0_0_5
+                              ? stencil->drawMode
+                              : (stencil->flags & DRAW_MASK) >> DRAW_POS;
+    // DRAW_CW draws only the back faces; showing both is safer than culling
+    // the front ones.
+    return draw == DRAW_CW || draw == DRAW_BOTH;
   }
 
   // Fallout 4 names its BGSM or BGEM material file in the shader name.
@@ -496,6 +559,21 @@ struct Scene {
       auto world = parent.ComposeTransforms(object->transform);
       auto normalTransform = normal_matrix(world);
       if (auto node = dynamic_cast<NiNode *>(object)) {
+        if (auto switchNode = dynamic_cast<NiSwitchNode *>(node)) {
+          // NiLODNode picks its child at run time; child 0 is taken as the
+          // full-detail level (unverified on game files).
+          const auto active = node->childRefs.GetBlockRef(
+              dynamic_cast<NiLODNode *>(node) ? 0 : switchNode->index);
+          if (active == NIF_NPOS) {
+            warning(id, "the active switch/LOD child is missing; nothing "
+                        "below this node is displayed");
+            return;
+          }
+          if (node->childRefs.GetSize() > 1)
+            warning(id, "only the active switch/LOD child is displayed");
+          visit(active, world, depth + 1);
+          return;
+        }
         for (auto child : node->childRefs)
           if (!child.IsEmpty())
             visit(child.index, world, depth + 1);
@@ -670,27 +748,26 @@ struct Scene {
       out << ",\"file\":";
       string_json(out, material_file(shader));
       out << ",\"textures\":[";
-      if (shader && shader->HasTextureSet()) {
-        auto textures = header.GetBlock(shader->TextureSetRef());
-        require(textures != nullptr,
-                "NIF texture set reference has the wrong type");
-        require(textures->textures.size() <= 16,
-                "NIF texture slot limit is 16");
-        for (size_t i = 0; i < textures->textures.size(); ++i) {
-          if (i)
-            out << ',';
-          string_json(out, textures->textures[i].get());
-        }
+      const auto textures = textures_for(shape, shader, id);
+      for (size_t i = 0; i < textures.size(); ++i) {
+        if (i)
+          out << ',';
+        string_json(out, textures[i]);
       }
-      float alpha = shader ? shader->GetAlpha() : 1.0f;
+      auto material = property<NiMaterialProperty>(shape);
+      float alpha = material ? material->GetAlpha()
+                    : shader ? shader->GetAlpha()
+                             : 1.0f;
       finite(alpha);
       require(alpha >= 0 && alpha <= 1, "NIF material alpha is outside 0..1");
       auto alphaProperty =
-          header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef());
+          shape->HasAlphaProperty()
+              ? header.GetBlock<NiAlphaProperty>(shape->AlphaPropertyRef())
+              : property<NiAlphaProperty>(shape);
       require(!shape->HasAlphaProperty() || alphaProperty,
               "NIF alpha property reference has the wrong type");
       out << "],\"alpha\":" << alpha << ",\"double_sided\":"
-          << (shader && shader->IsDoubleSided() ? "true" : "false")
+          << (double_sided(shape, shader) ? "true" : "false")
           << ",\"alpha_flags\":" << (alphaProperty ? alphaProperty->flags : 0)
           << ",\"alpha_threshold\":"
           << (alphaProperty ? unsigned(alphaProperty->threshold) : 0) << "}}";
@@ -700,7 +777,7 @@ struct Scene {
       visit(root, identity, 0);
     for (uint32_t i = 0; i < blocks.size(); ++i)
       if (!seen[i] && dynamic_cast<NiShape *>(blocks[i].get()))
-        warning(i, "shape is outside the root scene and was skipped");
+        warning(i, "shape is not in the displayed scene and was skipped");
     out << "],\"bounds\":";
     if (meshes) {
       out << "{\"min\":";
