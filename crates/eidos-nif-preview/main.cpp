@@ -389,8 +389,13 @@ struct Scene {
       }
       if (!supported.count(types[i])) {
         blocks[i] = std::make_unique<NiUnknown>();
-        warning(i, "unsupported block skipped (animation, skinning, collision "
-                   "and other effects are not evaluated)");
+        // Keep this type unparsed: nifly's reader expects vertex and triangle
+        // arrays that the shared variant does not store (nif.xml).
+        warning(i, types[i] == "BSPackedCombinedSharedGeomDataExtra"
+                       ? "precombined geometry is stored in the plugin's "
+                         "Geometry.csg file, which is not read"
+                       : "unsupported block skipped (animation, skinning, "
+                         "collision and other effects are not evaluated)");
       }
     }
     if (!sized)
@@ -650,6 +655,20 @@ struct Scene {
         warning(id, "skinned geometry is unsupported and was skipped");
         return;
       }
+      // Fallout 4 precombined shapes store Data Size 0 and no vertices or
+      // triangles; the linked extra data block points into Geometry.csg. Not
+      // a display skip: the second walk must not draw empty arrays. Runs
+      // before the refraction and effect rules, which would report these
+      // shapes under another reason, and before the stored-count limits.
+      if (auto bs = dynamic_cast<BSTriShape *>(shape); bs && !bs->dataSize)
+        for (auto &ref : shape->extraDataRefs)
+          if (!ref.IsEmpty() &&
+              types[ref.index] == "BSPackedCombinedSharedGeomDataExtra") {
+            warning(id, "precombined geometry is stored in the plugin's "
+                        "Geometry.csg file, which is not read; the shape was "
+                        "skipped");
+            return;
+          }
       // Bit 15 of shader flags 1 is Refraction in Skyrim and Fallout 3: the
       // shape only distorts what lies behind it, so its slot 0 (often a
       // normal map) would be drawn as an opaque card. Fallout 4 is left out

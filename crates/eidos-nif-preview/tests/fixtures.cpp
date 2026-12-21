@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
       {"fo4",
        NiVersion::getFO4(),
        {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
-        "refraction"}},
+        "refraction", "precombined"}},
       {"ob",
        NiVersion::getOB(),
        {"strips", "embedded", "unknown-type", "stencil-ccw"}}};
@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
         if (!fo3 && !ob) {
           auto created = nif.CreateShapeFromData(name, &vertices, &triangles,
                                                  &uvs, normalsPtr);
-          if (mode != "meshlod")
+          if (mode != "meshlod" && mode != "precombined")
             return created;
           auto lod = std::make_unique<BSMeshLODTriShape>();
           lod->Create(hdr.GetVersion(), &vertices, &triangles, &uvs,
@@ -490,6 +490,14 @@ int main(int argc, char **argv) {
       }
       if (mode == "full-precision")
         dynamic_cast<BSTriShape *>(shape)->SetFullPrecision(true);
+      if (mode == "precombined") {
+        // A precombined shape points at its geometry in Geometry.csg through
+        // this block. nifly writes the vertex data anyway; test_preview.py
+        // removes it and stores Data Size 0, as the game files do.
+        auto packed = std::make_unique<BSPackedCombinedSharedGeomDataExtra>();
+        packed->name.get() = "PCD";
+        shape->extraDataRefs.AddBlockRef(hdr.AddBlock(std::move(packed)));
+      }
       // Oblivion keeps tangents in an extra NiBinaryExtraData block that the
       // preview does not read; without tangents nifly writes no such block.
       if (ob)

@@ -534,6 +534,35 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                 struct.pack_into("<I", corrupt, shape_offset + 114, 0)
                 struct.pack_into("<I", corrupt, size_table + shape_index * 4, 118)
                 run(write("mutated.nif", corrupt), "NIF preview")
+            # Precombined shapes store Data Size 0 and point into the plugin's
+            # Geometry.csg through a BSPackedCombinedSharedGeomDataExtra block.
+            reason = "precombined geometry is stored in the plugin's Geometry.csg file, which is not read"
+            precombined = (directory / "fo4-precombined.nif").read_bytes()
+            pc_blocks, pc_sizes, _ = layout(precombined)
+            (pc_packed, _, _), = pc_blocks["BSPackedCombinedSharedGeomDataExtra"]
+            pc_shape = pc_blocks["BSMeshLODTriShape"][0]
+            pc_index, pc_start, pc_size = pc_shape
+            # As written by nifly the shape keeps its vertex data and is drawn.
+            pc_out = run(directory / "fo4-precombined.nif")
+            assert len(pc_out["meshes"]) == 1 and pc_out["bounds"] == {"min":[8,22,30], "max":[10,24,30]}, pc_out
+            assert pc_out["warnings"] == [f"Block {pc_packed} (BSPackedCombinedSharedGeomDataExtra): {reason}"], pc_out
+            # With one extra data ref, Data Size sits at byte 118 and the vertex
+            # data starts at 122; the three LOD sizes still end the block.
+            empty = splice(precombined, pc_sizes, pc_shape, pc_start + 122, pc_start + pc_size - 12, b"")
+            struct.pack_into("<I", empty, pc_start + 118, 0)
+            pc_out = run(write("mutated.nif", empty))
+            assert pc_out["meshes"] == [] and pc_out["bounds"] is None, pc_out
+            assert pc_out["warnings"] == [
+                f"Block {pc_packed} (BSPackedCombinedSharedGeomDataExtra): {reason}",
+                f"Block {pc_index} (BSMeshLODTriShape): {reason}; the shape was skipped"], pc_out
+            # A crafted shape can store counts past the limits; the skip comes first.
+            large = bytearray(empty)
+            struct.pack_into("<I", large, pc_start + 112, 600_000)
+            assert run(write("mutated.nif", large)) == pc_out, "precombined triangle count"
+            # Without the extra data ref the same empty shape is still an error.
+            struct.pack_into("<I", empty, pc_start + 4, 0)
+            unlinked = splice(empty, pc_sizes, (pc_index, pc_start, 134), pc_start + 8, pc_start + 12, b"")
+            run(write("mutated.nif", unlinked), "BSTriShape declared data size is inconsistent")
         if game in ("fo3", "ob"):
             # 500 strips of 65000 points (about 32 million triangles, just under
             # the 64 MiB input limit) must hit the triangle limit before nifly
