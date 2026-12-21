@@ -366,7 +366,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
                 .warnings
                 .push(tf("nif_block_opacity", &[("block", &mesh.block)]));
         }
-        if flags & 1 != 0 && ((flags >> 1) & 15 != 6 || (flags >> 5) & 15 != 7) {
+        if flags & 1 != 0 && blend_function(flags).is_none() {
             scene
                 .warnings
                 .push(tf("nif_block_blend", &[("block", &mesh.block)]));
@@ -427,6 +427,22 @@ fn top_left(a: [f32; 3], b: [f32; 3]) -> bool {
 }
 fn blends(material: &Material) -> bool {
     material.alpha_flags & 1 != 0 || material.alpha < 1.0
+}
+fn alpha_blend(source: f32, alpha: f32, dest: f32) -> f32 {
+    source * alpha + dest * (1.0 - alpha)
+}
+// Source and destination factors of NiAlphaProperty flags, by nif.xml
+// AlphaFunction code (ONE 0, ZERO 1, SRC_COLOR 2, DEST_COLOR 4, SRC_ALPHA 6,
+// INV_SRC_ALPHA 7). Other pairs fall back to alpha_blend with nif_block_blend.
+fn blend_function(flags: u16) -> Option<fn(f32, f32, f32) -> f32> {
+    let function: fn(f32, f32, f32) -> f32 = match ((flags >> 1) & 15, (flags >> 5) & 15) {
+        (6, 7) => alpha_blend,
+        (6, 0) => |source, alpha, dest| dest + source * alpha,
+        (0, 0) => |source, _, dest| dest + source,
+        (1, 2) | (4, 1) => |source, _, dest| dest * source / 255.0,
+        _ => return None,
+    };
+    Some(function)
 }
 
 // NiAlphaProperty bit layout/test enums: niftools/nifxml AlphaFlags/TestFunction.
@@ -633,6 +649,10 @@ pub(crate) fn render(
         let mesh = &scene.meshes[triangle.mesh];
         let material = &mesh.material;
         let translucent = blends(material);
+        // Wireframe lines keep alpha blending so a multiply card does not hide them.
+        let composite = blend_function(material.alpha_flags)
+            .filter(|_| material.alpha_flags & 1 != 0 && !view.wireframe)
+            .unwrap_or(alpha_blend);
         let texture = mesh
             .diffuse_key
             .as_ref()
@@ -706,7 +726,7 @@ pub(crate) fn render(
                     };
                     let dest = &mut frame.rgba[index * 4 + channel];
                     *dest = (if translucent {
-                        source * alpha + *dest as f32 * (1.0 - alpha)
+                        composite(source, alpha, *dest as f32)
                     } else {
                         source
                     })
@@ -1086,6 +1106,77 @@ mod tests {
             parse(&serde_json::to_vec(&old).unwrap()).unwrap_err(),
             t("nif_helper_mismatch")
         );
+    }
+
+    #[test]
+    fn additive_and_multiply_blend_factors_composite_like_the_engine() {
+        let maps = textures(&[
+            ("white", [255, 255, 255, 255]),
+            ("black", [0, 0, 0, 255]),
+            ("half", [255, 255, 255, 128]),
+            ("grey", [100, 100, 100, 128]),
+            ("tint", [128, 64, 255, 128]),
+        ]);
+        let card = |z: f64, texture: &str, flags: u16| {
+            let mut card = mesh(z, texture, 1.0);
+            card["material"]["alpha_flags"] = json!(flags);
+            card
+        };
+        let draw = |meshes: Vec<Value>| {
+            let frame = render(&scene(meshes), top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        // SRC_ALPHA/ONE (4109 on vanilla glows) adds source times alpha.
+        assert_eq!(draw(vec![card(0.0, "black", 4109)]), BACKGROUND);
+        assert_eq!(draw(vec![card(0.0, "half", 4109)]), [152, 155, 162, 255]);
+        // ONE/ONE adds the source whatever its alpha.
+        assert_eq!(draw(vec![card(0.0, "grey", 1)]), [124, 127, 134, 255]);
+        // ZERO/SRC_COLOR and DEST_COLOR/ZERO multiply what lies behind by the
+        // source color; alpha plays no part.
+        for flags in [67, 41] {
+            assert_eq!(
+                draw(vec![card(-0.4, "white", 0), card(0.4, "tint", flags)]),
+                [128, 64, 255, 255]
+            );
+            // Untextured: the background times [160,168,180]/255.
+            assert_eq!(draw(vec![card(0.0, "", flags)]), [15, 18, 24, 255]);
+        }
+        // Wireframe lines of a multiply card stay alpha blended, so visible.
+        let wire = |flags: u16| {
+            let view = View {
+                wireframe: true,
+                ..top()
+            };
+            let scene = scene(vec![card(0.0, "tint", flags)]);
+            render(&scene, view, &maps, &AtomicBool::new(false))
+                .unwrap()
+                .rgba
+        };
+        assert_eq!(wire(67), wire(237));
+        // Factors without the blend bit are ignored: material alpha 0.5 blends.
+        let faded = |flags: u16| {
+            let mut card = mesh(0.0, "white", 0.5);
+            card["material"]["alpha_flags"] = json!(flags);
+            draw(vec![card])
+        };
+        assert_eq!(faded(12), faded(0));
+        // Only factor pairs drawn approximately are reported.
+        let warned = |flags: u16| {
+            scene(vec![card(0.0, "", flags)])
+                .warnings
+                .contains(&tf("nif_block_blend", &[("block", &0)]))
+        };
+        for flags in [237, 4109, 1, 67, 41, 0, 512] {
+            assert!(!warned(flags), "{flags}");
+        }
+        // SRC_COLOR/ONE and SRC_ALPHA/DEST_ALPHA keep alpha blending.
+        for flags in [5, 269] {
+            assert!(warned(flags), "{flags}");
+            assert_eq!(
+                draw(vec![card(0.0, "half", flags)]),
+                draw(vec![card(0.0, "half", 237)])
+            );
+        }
     }
 
     #[test]

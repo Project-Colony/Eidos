@@ -18,10 +18,14 @@ The GUI provides orbit, tilt, zoom and wireframe controls. It loads diffuse
 textures from the current loose/archive winners after archive analysis completes;
 missing, changed or uncertain providers are reported in the preview. Reopen the
 model after refreshing providers. Rendering is a 640×420 orthographic static
-view with approximate lighting, alpha testing and basic transparency, not an
-engine shader or animation preview. Normal maps and material effects are not
-evaluated. At most 64 diffuse textures are attempted, within 256 MiB of input
-and 64 MiB of decoded pixels. Each texture is drawn from its first mip of at most
+view with approximate lighting, alpha testing and blending, not an engine shader
+or animation preview. Blending follows the `NiAlphaProperty` source and
+destination factors for alpha blending (SRC_ALPHA/INV_SRC_ALPHA), additive glows
+(SRC_ALPHA/ONE and ONE/ONE) and multiply cards (ZERO/SRC_COLOR and
+DEST_COLOR/ZERO). Any other pair is drawn with alpha blending and a warning. A
+blended pixel whose alpha is 0 is not drawn, whatever the factors. Normal maps
+and material effects are not evaluated. At most 64 diffuse textures are
+attempted, within 256 MiB of input and 64 MiB of decoded pixels. Each texture is drawn from its first mip of at most
 1024 pixels when the file has one, so a 4K texture with a mip chain takes 4 MiB of
 that budget. A texture whose smallest mip is still larger than 4096 pixels is
 reported unsupported. Cube/array diffuse textures are unsupported.
