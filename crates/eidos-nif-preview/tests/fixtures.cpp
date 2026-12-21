@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
       {"fo4",
        NiVersion::getFO4(),
        {"effect", "full-precision", "meshlod", "effect-bgem-untextured",
-        "refraction", "precombined"}},
+        "refraction", "refraction-only", "precombined"}},
       {"ob",
        NiVersion::getOB(),
        {"strips", "embedded", "unknown-type", "stencil-ccw"}}};
@@ -342,7 +342,7 @@ int main(int argc, char **argv) {
         card->AlphaPropertyRef()->index = hdr.AddBlock(std::move(blend));
       }
       // Far cards with the Refraction flag, one per Fallout 3 shader class.
-      // Fallout 4 keeps its card.
+      // The Fallout 4 card names no material file, so it is skipped too.
       if (mode == "refraction") {
         std::vector<std::unique_ptr<BSShaderProperty>> fo3Shaders;
         fo3Shaders.push_back(std::make_unique<BSShaderPPLightingProperty>());
@@ -369,6 +369,7 @@ int main(int argc, char **argv) {
       if (mode == "effect-only")
         shape->flags |= 1;
       // The golden shape, the only shape of the file, gets the Refraction flag.
+      // In Fallout 4 it names a BGSM file, which decides instead of the flag.
       if (mode == "refraction-only") {
         auto flagged = dynamic_cast<BSShaderProperty *>(shader);
         if (fo3)

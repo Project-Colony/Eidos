@@ -350,24 +350,26 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             assert reasons(geometry) == ["editor marker is not displayed",
                                          "untextured effect shape uses vertex alpha, which is not displayed; "
                                          "the shape was skipped"], geometry["warnings"]
-        if game in ("le", "sse", "fo3"):
+        if game in ("le", "sse", "fo3", "fo4"):
             refraction_only = run(directory / f"{game}-refraction-only.nif")
             assert refraction_only["meshes"] == data["meshes"], refraction_only["meshes"]
             assert refraction_only["bounds"] == data["bounds"], refraction_only["bounds"]
-            assert reasons(refraction_only) == [shown_anyway + "refraction shape is displayed"], refraction_only["warnings"]
-        # Refraction cards are skipped in Skyrim, Fallout 3 and New Vegas, for
-        # both Fallout 3 shader classes. Fallout 4 is not checked yet.
+            # The Fallout 4 golden shape names a BGSM file, so the flag is
+            # left to the material and the shape is drawn in the first walk.
+            if game == "fo4":
+                assert not any("refraction" in w for w in refraction_only["warnings"]), refraction_only["warnings"]
+            else:
+                assert reasons(refraction_only) == [shown_anyway + "refraction shape is displayed"], refraction_only["warnings"]
+        # Refraction cards are skipped in Skyrim, Fallout 3, New Vegas and, when
+        # they name no material file, Fallout 4, for both Fallout 3 shader
+        # classes.
         if game != "ob":
             refraction = run(directory / f"{game}-refraction.nif")
             warnings = refraction["warnings"]
-            if game == "fo4":
-                assert [m["name"] for m in refraction["meshes"]] == ['Synthetic "triangle"', "Warp"], refraction["meshes"]
-                assert not warnings, warnings
-            else:
-                assert refraction["meshes"] == data["meshes"], refraction["meshes"]
-                assert refraction["bounds"] == data["bounds"], refraction["bounds"]
-                assert len(warnings) == (2 if game == "fo3" else 1), warnings
-                assert all(w.endswith("): refraction shape is not displayed") for w in warnings), warnings
+            assert refraction["meshes"] == data["meshes"], refraction["meshes"]
+            assert refraction["bounds"] == data["bounds"], refraction["bounds"]
+            assert len(warnings) == (2 if game == "fo3" else 1), warnings
+            assert all(w.endswith("): refraction shape is not displayed") for w in warnings), warnings
         # Fallout 3 and New Vegas return the vertex alpha of a shape whose
         # shader sets Vertex_Alpha, with NaN and 2 as 1 and -1 and -inf as 0.
         # Without the flag, and in Skyrim with the same flag and colors,

@@ -669,14 +669,14 @@ struct Scene {
                         "skipped");
             return;
           }
-      // Bit 15 of shader flags 1 is Refraction in Skyrim and Fallout 3: the
-      // shape only distorts what lies behind it, so its slot 0 (often a
-      // normal map) would be drawn as an opaque card. Fallout 4 is left out
-      // until its files are checked.
+      // Bit 15 of shader flags 1 is Refraction: the shape only distorts what
+      // lies behind it, so its slot 0 (often a normal map) would be drawn as
+      // an opaque card. A Fallout 4 material file overrides the NIF flags, so
+      // shapes that name one are left to the material.
       auto bsShader = dynamic_cast<BSShaderProperty *>(shader);
       if (bsShader && (bsShader->shaderFlags1 & SLSF1_REFRACTION) &&
           ((dynamic_cast<BSLightingShaderProperty *>(shader) &&
-            header.GetVersion().Stream() < 130) ||
+            material_file(shader).empty()) ||
            dynamic_cast<BSShaderPPLightingProperty *>(shader)) &&
           displaySkip(id, "refraction shape is not displayed",
                       "refraction shape is displayed"))
