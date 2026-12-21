@@ -58,6 +58,10 @@ int main(int argc, char **argv) {
                                    "many-vertices",
                                    "output-limit",
                                    "bad-alpha",
+                                   "negative-alpha",
+                                   "zero-alpha",
+                                   "nan-alpha",
+                                   "bad-uvs",
                                    "uv-transform",
                                    "duplicate-parent",
                                    "bad-utf8",
@@ -99,6 +103,16 @@ int main(int argc, char **argv) {
       }
       if (mode == "nan-position")
         vertices[0].x = std::numeric_limits<float>::quiet_NaN();
+      // Half-float UVs (Skyrim SE, Fallout 4) store 1e30 as infinity.
+      if (mode == "bad-uvs")
+        uvs = {{std::numeric_limits<float>::quiet_NaN(), 0.5f},
+               {1e30f, 0},
+               {0, 1}};
+      // Generated normals sum to 3.6e9 here, past the 1e9 limit, while the
+      // positions fit a half float.
+      if (mode == "no-normals")
+        for (auto &v : vertices)
+          v *= 60000.0f;
       const auto normalsPtr = mode == "no-normals" ? nullptr : &normals;
       // CreateShapeFromData would write a Fallout 3 shader into an Oblivion
       // file and cannot make strips, so those games build geometry by hand.
@@ -372,6 +386,12 @@ int main(int argc, char **argv) {
         shape->name.get() = std::string("\xc0\x80", 2);
       if (mode == "bad-alpha")
         alphaSource->SetAlpha(2);
+      if (mode == "negative-alpha")
+        alphaSource->SetAlpha(-0.25f);
+      if (mode == "zero-alpha")
+        alphaSource->SetAlpha(0);
+      if (mode == "nan-alpha")
+        alphaSource->SetAlpha(std::numeric_limits<float>::quiet_NaN());
       if (mode == "duplicate-parent")
         root->childRefs.AddBlockRef(nif.GetBlockID(shape));
       if (mode == "uv-transform") {

@@ -236,6 +236,23 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         if not property_list:
             uv_transform = run(directory / f"{game}-uv-transform.nif")["meshes"][0]
             near(uv_transform["uvs"], [[0.25,0.5], [2.25,0.5], [0.25,3.5]])
+        # Each stored UV value that is NaN, infinite or beyond 1e9 becomes 0;
+        # the other value of its pair is kept.
+        bad_uvs = run(directory / f"{game}-bad-uvs.nif")
+        near(bad_uvs["meshes"][0]["uvs"], [[0,0.5], [0,0], [0,1]])
+        warnings = bad_uvs["warnings"]
+        assert len(warnings) == 1 and warnings[0].endswith(
+            "): 2 of 6 UV values were not finite or beyond 1e9 and were replaced with 0"), warnings
+        # A finite alpha outside 0..1 is clamped, and alpha 0 is explained.
+        zero = "): material alpha is 0; an animation may show this shape"
+        for mode, alpha, expected in [("bad-alpha", 1, ["): material alpha 2 is outside 0..1 and was clamped"]),
+                                      ("negative-alpha", 0, ["): material alpha -0.25 is outside 0..1 and was clamped", zero]),
+                                      ("zero-alpha", 0, [zero])]:
+            clamped = run(directory / f"{game}-{mode}.nif")
+            assert clamped["meshes"][0]["material"]["alpha"] == alpha, (mode, clamped["meshes"][0]["material"])
+            warnings = clamped["warnings"]
+            assert len(warnings) == len(expected), (mode, warnings)
+            assert all(w.endswith(e) for w, e in zip(warnings, expected)), (mode, warnings)
         # A switch shows child `index`, an LOD node child 0. The other child
         # holds a second shape, which is reported as hidden.
         hidden = "): shape is not in the displayed scene and was skipped"
@@ -339,6 +356,7 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         assert mirrored["triangles"] == [[0,2,1]]
         shear = run(directory / f"{game}-shear.nif")["meshes"][0]
         near(shear["normals"], [[1/math.sqrt(5),2/math.sqrt(5),0]] * 3)
+        # Scaled up so the generated area sums pass 1e9; only their direction counts.
         no_normals = run(directory / f"{game}-no-normals.nif")
         near(no_normals["meshes"][0]["normals"], [[0,0,1]] * 3)
         assert any("normals" in w for w in no_normals["warnings"])
@@ -389,7 +407,7 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         errors = [("bad-index","triangle"), ("nan-position","finite"), ("cycle","cycle"),
                   ("dangling","reference"), ("deep","depth"),
                   ("many-vertices","vertex limit"), ("duplicate-parent","multiple parents"),
-                  ("bad-utf8","UTF-8"), ("bad-alpha","alpha")]
+                  ("bad-utf8","UTF-8"), ("nan-alpha","finite")]
         # One Oblivion texture path cannot reach the output limit.
         if game != "ob":
             errors += [("output-limit","JSON output limit")]

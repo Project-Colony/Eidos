@@ -224,17 +224,19 @@ void vector_json(std::ostream &out, const Vector3 &v) {
   out << '[' << v.x << ',' << v.y << ',' << v.z << ']';
 }
 
+bool finite_vector(const Vector3 &v) {
+  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
 Vector3 normalized(Vector3 normal) {
-  finite(normal);
+  // Only the direction is kept: generated normals are area sums that pass
+  // 1e9 on large terrain triangles.
+  require(finite_vector(normal), "geometry and materials must be finite");
   double length =
       std::hypot(double(normal.x), double(normal.y), double(normal.z));
   require(length > 1e-20, "zero or degenerate normal");
   return Vector3(float(normal.x / length), float(normal.y / length),
                  float(normal.z / length));
-}
-
-bool finite_vector(const Vector3 &v) {
-  return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
 // Finite, with a nonzero scale and an invertible rotation.
@@ -774,14 +776,26 @@ struct Scene {
       }
       auto uvScale = shader ? shader->GetUVScale() : Vector2(1, 1);
       auto uvOffset = shader ? shader->GetUVOffset() : Vector2();
+      // Shipped meshes store NaN or 6e13 to 1e34 UVs on a few drawn
+      // vertices. D3D11 samples a NaN coordinate as 0, and a float past 2^23
+      // has no fraction left. A bad shader UV transform stays an error.
+      size_t replaced = 0;
       for (auto &uv : uvs) {
-        finite(uv.u);
-        finite(uv.v);
+        for (float *c : {&uv.u, &uv.v})
+          if (!std::isfinite(*c) || std::abs(*c) > 1e9f) {
+            *c = 0;
+            ++replaced;
+          }
         uv.u = uv.u * uvScale.u + uvOffset.u;
         uv.v = uv.v * uvScale.v + uvOffset.v;
         finite(uv.u);
         finite(uv.v);
       }
+      if (replaced)
+        warning(id, std::to_string(replaced) + " of " +
+                        std::to_string(2 * uvs.size()) +
+                        " UV values were not finite or beyond 1e9 and were "
+                        "replaced with 0");
       if (shape->HasVertexColors())
         warning(id, "vertex colors are not displayed");
       require(meshes < MAX_MESHES, "NIF mesh limit is 1024");
@@ -834,7 +848,19 @@ struct Scene {
                     : shader ? shader->GetAlpha()
                              : 1.0f;
       finite(alpha);
-      require(alpha >= 0 && alpha <= 1, "NIF material alpha is outside 0..1");
+      if (alpha < 0 || alpha > 1) {
+        // nif.xml allows shader alpha up to 128; shipped files hold 2, 100
+        // and 1.00000119.
+        std::ostringstream value;
+        value.imbue(std::locale::classic());
+        value << std::setprecision(9) << alpha;
+        warning(id, "material alpha " + value.str() +
+                        " is outside 0..1 and was clamped");
+        alpha = alpha < 0 ? 0.0f : 1.0f;
+      }
+      // Fallout 3 and New Vegas fade such shapes in with controllers.
+      if (alpha == 0)
+        warning(id, "material alpha is 0; an animation may show this shape");
       require(!shape->HasAlphaProperty() || alphaProperty,
               "NIF alpha property reference has the wrong type");
       out << "],\"alpha\":" << alpha << ",\"double_sided\":"
