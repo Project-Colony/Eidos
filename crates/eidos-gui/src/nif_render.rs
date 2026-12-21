@@ -22,14 +22,14 @@ const MAX_MESHES: usize = 1024;
 const MAX_PIXEL_WORK: usize = 32_000_000;
 const BACKGROUND: [u8; 4] = [24, 27, 34, 255];
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Bounds {
     pub min: [f64; 3],
     pub max: [f64; 3],
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Material {
     pub shader: String,
@@ -45,7 +45,7 @@ pub(crate) struct Material {
     pub alpha_threshold: u8,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Mesh {
     pub block: u32,
@@ -62,15 +62,25 @@ pub(crate) struct Mesh {
     pub material: Material,
     #[serde(skip)]
     diffuse_key: Option<String>,
+    #[serde(skip)]
+    material_key: Option<String>,
 }
 impl Mesh {
     /// Normalized slot 0 path, set by `parse` when the path is usable.
     pub(crate) fn diffuse_key(&self) -> Option<&str> {
         self.diffuse_key.as_deref()
     }
+    /// Replaces the slot 0 key with a material file's diffuse texture.
+    pub(crate) fn set_diffuse_key(&mut self, key: String) {
+        self.diffuse_key = Some(key);
+    }
+    /// Normalized `materials/...` key of `material.file`, set by `parse`.
+    pub(crate) fn material_key(&self) -> Option<&str> {
+        self.material_key.as_deref()
+    }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Scene {
     version: u32,
@@ -333,6 +343,14 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
                 scene
                     .warnings
                     .push(tf("nif_block_no_uvs", &[("block", &mesh.block)]));
+            }
+        }
+        if !mesh.material.file.is_empty() {
+            match normalize_data_path(&mesh.material.file, "materials") {
+                Ok(key) => mesh.material_key = Some(key),
+                Err(_) => scene
+                    .warnings
+                    .push(tf("nif_block_material_omitted", &[("block", &mesh.block)])),
             }
         }
         let flags = mesh.material.alpha_flags;
@@ -815,6 +833,14 @@ mod tests {
         let mut long = input.clone();
         long["meshes"][0]["material"]["file"] = json!("m".repeat(4097));
         assert!(parse(&serde_json::to_vec(&long).unwrap()).is_err());
+        // A material path that cannot be keyed is a warning, not a failure.
+        let mut drive = input.clone();
+        drive["meshes"][0]["material"]["file"] = json!("C:\\Armor\\a.bgsm");
+        let scene = parse(&serde_json::to_vec(&drive).unwrap()).unwrap();
+        assert_eq!(scene.meshes[0].material_key(), None);
+        assert!(scene
+            .warnings
+            .contains(&tf("nif_block_material_omitted", &[("block", &0)])));
         let mut bad = input;
         bad["meshes"][0]["triangles"] = json!([[0, 1, 9]]);
         assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
@@ -867,6 +893,11 @@ mod tests {
             assert_eq!(
                 mesh.diffuse_key.as_deref(),
                 Some("textures/synthetic/diffuse.dds")
+            );
+            // Only Fallout 4 names a BGSM; the helper leaves `file` empty elsewhere.
+            assert_eq!(
+                mesh.material_key(),
+                (kind == "BSSubIndexTriShape").then_some("materials/synthetic/triangle.bgsm")
             );
             let frame = render(&scene, top(), &HashMap::new(), &AtomicBool::new(false)).unwrap();
             assert!(frame

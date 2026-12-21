@@ -18,6 +18,7 @@ use std::{
 pub(crate) const MAX_MODEL_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TEXTURE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TEXTURE_INPUT: usize = 256 * 1024 * 1024;
+const MAX_MATERIAL_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Model {
@@ -27,6 +28,8 @@ pub(crate) struct Model {
     pub image: Option<Result<Handle, String>>,
     pub warnings: Arc<str>,
     dependencies: Vec<(PathBuf, ArchiveIdentity)>,
+    /// Fallout 4 material files were read; the next phase loads textures.
+    materials_read: bool,
 }
 
 fn warning_text<'a>(warnings: impl IntoIterator<Item = &'a String>) -> Arc<str> {
@@ -117,6 +120,7 @@ pub(crate) fn from_bytes(path: &Path, bytes: &[u8], cancel: &AtomicBool) -> Prev
                     image: None,
                     warnings,
                     dependencies: Vec::new(),
+                    materials_read: false,
                 },
             }
         }
@@ -161,36 +165,156 @@ pub(crate) fn prepare_textures(app: &App, id: u64, preview: &Preview) -> Option<
         return None;
     }
     let cancel = crate::file_preview::pending_cancel(app, id)?;
-    let (requests, mut warnings) = texture_requests(app, model);
+    let phase = next_phase(app, model);
     let mut preview = preview.clone();
     Some(Task::perform(
         crate::background_work::run(move || {
-            let model = model_mut(&mut preview).expect("parsed NIF preview");
-            let mut textures = HashMap::new();
-            let (mut input_bytes, mut decoded_bytes) = (0usize, 0usize);
-            for (key, source) in requests {
-                if cancel.load(Ordering::Relaxed) {
-                    break;
-                }
-                let result = read_texture(&source, &mut input_bytes, &mut decoded_bytes);
-                match result {
-                    Ok((texture, dependency)) => {
-                        model.dependencies.push(dependency);
-                        textures.insert(key, texture);
-                    }
-                    Err(error) => warnings.push(format!("{key}: {error}")),
-                }
-            }
-            model.textures = Arc::new(textures);
-            model.warnings = warning_text(model.scene.warnings.iter().chain(warnings.iter()));
-            render(model, &cancel);
+            phase(
+                model_mut(&mut preview).expect("parsed NIF preview"),
+                &cancel,
+            );
             preview
         }),
         move |preview| Message::PreviewReady(id, preview),
     ))
 }
 
+type Phase = Box<dyn FnOnce(&mut Model, &AtomicBool) + Send>;
+
+/// Worker half of the next phase. Fallout 4 material files come first because
+/// they decide the diffuse keys; each phase ends in `PreviewReady`, which calls
+/// `prepare_textures` again until the image is rendered.
+fn next_phase(app: &App, model: &Model) -> Phase {
+    if !model.materials_read
+        && model
+            .scene
+            .meshes
+            .iter()
+            .any(|m| m.material_key().is_some())
+    {
+        let (requests, warnings) = material_requests(app, model);
+        return Box::new(move |model, cancel| apply_materials(model, requests, warnings, cancel));
+    }
+    let (requests, warnings) = texture_requests(app, model);
+    Box::new(move |model, cancel| load_textures(model, requests, warnings, cancel))
+}
+
+fn load_textures(
+    model: &mut Model,
+    requests: Vec<(String, ProviderSource)>,
+    mut warnings: Vec<String>,
+    cancel: &AtomicBool,
+) {
+    let mut textures = HashMap::new();
+    let (mut input_bytes, mut decoded_bytes) = (0usize, 0usize);
+    for (key, source) in requests {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let result = read_texture(&source, &mut input_bytes, &mut decoded_bytes);
+        match result {
+            Ok((texture, dependency)) => {
+                model.dependencies.push(dependency);
+                textures.insert(key, texture);
+            }
+            Err(error) => warnings.push(format!("{key}: {error}")),
+        }
+    }
+    model.textures = Arc::new(textures);
+    model.warnings = warning_text(model.scene.warnings.iter().chain(warnings.iter()));
+    render(model, cancel);
+}
+
+/// Reads each BGSM/BGEM file and points the meshes that name it at its diffuse
+/// texture. A missing or unreadable material keeps the NIF slot 0 key.
+// shortcut: BGSM UV offset/scale, alpha blend/test and the later texture slots are
+// not applied; upgrade if real Fallout 4 files show wrong tiling or cut-outs.
+fn apply_materials(
+    model: &mut Model,
+    requests: Vec<(String, ProviderSource)>,
+    mut warnings: Vec<String>,
+    cancel: &AtomicBool,
+) {
+    let mut materials = HashMap::new();
+    for (key, source) in requests {
+        if cancel.load(Ordering::Relaxed) {
+            break;
+        }
+        let result = read_source(&source, MAX_MATERIAL_BYTES).and_then(|(bytes, dependency)| {
+            // Recorded even for a bad file, so fixing it invalidates this preview.
+            model.dependencies.push(dependency);
+            let (diffuse, two_sided) = read_material(&bytes)?;
+            let diffuse = diffuse
+                .map(|path| nif_render::normalize_texture_path(&path))
+                .transpose()?;
+            Ok((diffuse, two_sided))
+        });
+        match result {
+            Ok(material) => {
+                materials.insert(key, material);
+            }
+            Err(error) => warnings.push(format!("{key}: {error}")),
+        }
+    }
+    // The UI may still hold the other Arc, so this copies the scene: about 22 MB at
+    // the 250k vertex and 500k triangle caps, once per Fallout 4 preview.
+    let scene = Arc::make_mut(&mut model.scene);
+    for mesh in &mut scene.meshes {
+        let Some((diffuse, two_sided)) = mesh.material_key().and_then(|key| materials.get(key))
+        else {
+            continue;
+        };
+        if let Some(diffuse) = diffuse {
+            mesh.set_diffuse_key(diffuse.clone());
+        }
+        // The material only turns culling off: the preview never hides faces the NIF shows.
+        mesh.material.double_sided |= *two_sided;
+    }
+    scene.warnings.extend(warnings);
+    model.materials_read = true;
+}
+
+/// First texture path (BGSM diffuse, BGEM base) and the two-sided flag of a
+/// Fallout 4 material, version 1 or 2. Fixed fields fill bytes 0..63; the
+/// strings follow as a u32 length that counts the trailing NUL, then the bytes.
+/// An empty first string is legal (BGEM effects drawn from a palette) and gives
+/// `None`.
+fn read_material(bytes: &[u8]) -> Result<(Option<String>, bool), String> {
+    let bad = || t("nif_material_bad").to_string();
+    let u32_at = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    if !matches!(bytes.get(..4), Some(b"BGSM" | b"BGEM")) || !matches!(u32_at(4), Some(1 | 2)) {
+        return Err(bad());
+    }
+    // No allocation from the length: the slice must already be in the file.
+    let length = u32_at(63).ok_or_else(bad)? as usize;
+    let text = bytes[67..].get(..length).ok_or_else(bad)?;
+    let text = text.split(|&b| b == 0).next().unwrap_or_default();
+    let text = std::str::from_utf8(text).map_err(|_| t("nif_material_encoding").to_string())?;
+    // Byte 48 is the two-sided flag of the common BGSM/BGEM prefix.
+    Ok(((!text.is_empty()).then(|| text.to_owned()), bytes[48] != 0))
+}
+
 fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>, Vec<String>) {
+    // `parse` already warned about a slot 0 path it could not key.
+    let keys = model.scene.meshes.iter().filter_map(|m| m.diffuse_key());
+    provider_requests(app, keys, t("nif_texture_missing"), t("nif_texture_cap"))
+}
+
+fn material_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>, Vec<String>) {
+    let keys = model.scene.meshes.iter().filter_map(|m| m.material_key());
+    provider_requests(app, keys, t("nif_material_missing"), t("nif_material_cap"))
+}
+
+fn provider_requests<'a>(
+    app: &App,
+    keys: impl IntoIterator<Item = &'a str>,
+    missing: &'static str,
+    cap: &'static str,
+) -> (Vec<(String, ProviderSource)>, Vec<String>) {
     let mut requests = Vec::new();
     let mut warnings = Vec::new();
     let mut seen = HashSet::new();
@@ -198,22 +322,18 @@ fn texture_requests(app: &App, model: &Model) -> (Vec<(String, ProviderSource)>,
         .conflicts
         .as_ref()
         .filter(|_| app.archive_completed_epoch == Some(app.archive_epoch.get()));
-    for mesh in &model.scene.meshes {
-        // `parse` already warned about a slot 0 path it could not key.
-        let Some(key) = mesh.diffuse_key() else {
-            continue;
-        };
+    for key in keys {
         if !seen.insert(key) {
             continue;
         }
-        // ponytail: 64 diffuse textures per model; raise only with a measured
+        // ponytail: 64 files of each kind per model; raise only with a measured
         // memory/latency budget. Missing textures retain neutral shading.
         if seen.len() > 64 {
-            warnings.push(t("nif_texture_cap").into());
+            warnings.push(cap.into());
             break;
         }
         let source = map.ok_or(t("nif_providers_unavailable")).and_then(|map| {
-            let node = map.asset_files.get(key).ok_or(t("nif_texture_missing"))?;
+            let node = map.asset_files.get(key).ok_or(missing)?;
             if node.precedence_uncertain {
                 warnings.push(tf("nif_provider_uncertain", &[("texture", &key)]));
             }
@@ -243,42 +363,8 @@ fn read_texture(
     // Failed archive reads do not report partial bytes, so reserve their whole
     // attempted budget. Successful reads give the unused allowance back.
     *input_bytes += remaining;
-    let (path, identity, bytes) = match source {
-        ProviderSource::Archive(source) => {
-            let bytes = eidos_conflicts::read_archive_member_checked(
-                &source.path,
-                &source.member,
-                remaining as u64,
-                Some(&source.identity),
-            )
-            .map_err(|e| e.to_string())?;
-            (source.path.clone(), source.identity.clone(), bytes)
-        }
-        ProviderSource::Loose(path) => {
-            use std::os::unix::fs::OpenOptionsExt;
-            let identity = eidos_conflicts::archive_identity(path).map_err(|e| e.to_string())?;
-            let file = std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(path)
-                .map_err(|e| e.to_string())?;
-            if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-                return Err(t("nif_texture_not_regular").into());
-            }
-            let mut bytes = Vec::new();
-            file.take(remaining as u64 + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| e.to_string())?;
-            if bytes.len() > remaining {
-                return Err(t("nif_texture_input_limit").into());
-            }
-            (path.clone(), identity, bytes)
-        }
-    };
+    let (bytes, dependency) = read_source(source, remaining)?;
     *input_bytes = previous + bytes.len();
-    if eidos_conflicts::archive_identity(&path).ok().as_ref() != Some(&identity) {
-        return Err(t("nif_texture_source_changed").into());
-    }
     let info = dds_preview::inspect(&bytes)?;
     if info.layers != 1 || info.faces != 1 {
         return Err(t("nif_texture_cube").into());
@@ -310,8 +396,53 @@ fn read_texture(
             height: decoded.height,
             rgba: decoded.rgba,
         },
-        (path, identity),
+        dependency,
     ))
+}
+
+/// At most `limit` bytes of one selected provider. Loose files are opened
+/// without following links and must be regular; the source identity must not
+/// change during the read.
+fn read_source(
+    source: &ProviderSource,
+    limit: usize,
+) -> Result<(Vec<u8>, (PathBuf, ArchiveIdentity)), String> {
+    let (path, identity, bytes) = match source {
+        ProviderSource::Archive(source) => {
+            let bytes = eidos_conflicts::read_archive_member_checked(
+                &source.path,
+                &source.member,
+                limit as u64,
+                Some(&source.identity),
+            )
+            .map_err(|e| e.to_string())?;
+            (source.path.clone(), source.identity.clone(), bytes)
+        }
+        ProviderSource::Loose(path) => {
+            use std::os::unix::fs::OpenOptionsExt;
+            let identity = eidos_conflicts::archive_identity(path).map_err(|e| e.to_string())?;
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(path)
+                .map_err(|e| e.to_string())?;
+            if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+                return Err(t("nif_texture_not_regular").into());
+            }
+            let mut bytes = Vec::new();
+            file.take(limit as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() > limit {
+                return Err(t("nif_texture_input_limit").into());
+            }
+            (path.clone(), identity, bytes)
+        }
+    };
+    if eidos_conflicts::archive_identity(&path).ok().as_ref() != Some(&identity) {
+        return Err(t("nif_texture_source_changed").into());
+    }
+    Ok((bytes, (path, identity)))
 }
 
 fn render(model: &mut Model, cancel: &AtomicBool) {
@@ -350,6 +481,7 @@ pub(crate) mod tests {
             image: None,
             warnings: Arc::from(""),
             dependencies: Vec::new(),
+            materials_read: false,
         }
     }
 
@@ -622,5 +754,227 @@ pub(crate) mod tests {
             "failed reads must not bypass the aggregate limit"
         );
         assert_eq!(pixels, 0);
+    }
+
+    /// Fallout 4 material: 63 fixed bytes (byte 48 is two-sided), the first
+    /// string, then a second one the reader must not take.
+    fn material(magic: &[u8; 4], version: u32, two_sided: bool, first: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; 63];
+        bytes[..4].copy_from_slice(magic);
+        bytes[4..8].copy_from_slice(&version.to_le_bytes());
+        bytes[48] = two_sided.into();
+        for text in [first, b"Synthetic\\Normal.dds".as_slice()] {
+            bytes.extend((text.len() as u32 + 1).to_le_bytes());
+            bytes.extend(text);
+            bytes.push(0);
+        }
+        bytes
+    }
+
+    #[test]
+    fn material_reader_takes_the_first_string_of_fallout_4_files_only() {
+        let diffuse = b"Synthetic\\FromMaterial.dds";
+        let expected = Some("Synthetic\\FromMaterial.dds".to_string());
+        for (magic, version) in [(b"BGSM", 1), (b"BGSM", 2), (b"BGEM", 2)] {
+            let bytes = material(magic, version, false, diffuse);
+            assert_eq!(read_material(&bytes), Ok((expected.clone(), false)));
+        }
+        assert!(
+            read_material(&material(b"BGSM", 2, true, diffuse))
+                .unwrap()
+                .1
+        );
+        // An empty first string is legal (BGEM effects): no diffuse, no error.
+        assert_eq!(
+            read_material(&material(b"BGEM", 2, true, b"")),
+            Ok((None, true))
+        );
+        let mut zero = material(b"BGEM", 2, false, diffuse);
+        zero[63..67].copy_from_slice(&0u32.to_le_bytes());
+        assert_eq!(read_material(&zero), Ok((None, false)));
+        let cut = material(b"BGSM", 2, false, b"a.dds\0junk");
+        assert_eq!(read_material(&cut).unwrap().0.as_deref(), Some("a.dds"));
+
+        let bad = Err(t("nif_material_bad").to_string());
+        for version in [0, 3, 20, 21] {
+            assert_eq!(
+                read_material(&material(b"BGSM", version, false, diffuse)),
+                bad
+            );
+        }
+        assert_eq!(read_material(&material(b"BGSX", 2, false, diffuse)), bad);
+        assert_eq!(
+            read_material(&material(b"BGSM", 2, false, b"\xff.dds")),
+            Err(t("nif_material_encoding").to_string())
+        );
+        let mut huge = material(b"BGSM", 2, false, diffuse);
+        huge[63..67].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(read_material(&huge), bad);
+        let whole = material(b"BGSM", 2, false, diffuse);
+        let end = 67 + diffuse.len() + 1;
+        for len in 0..end {
+            assert_eq!(read_material(&whole[..len]), bad, "{len} bytes");
+        }
+        assert_eq!(read_material(&whole[..end]), Ok((expected, false)));
+    }
+
+    const BGSM: &str = "Materials/Synthetic/Triangle.bgsm";
+
+    fn loose_map(app: &mut App) {
+        let parts: Vec<_> = crate::conflict_layers(app)
+            .unwrap()
+            .into_iter()
+            .map(|l| {
+                let files = eidos_conflicts::collect_files(&l.root);
+                (l, files)
+            })
+            .collect();
+        app.conflicts = Some(eidos_conflicts::ConflictMap::build_with_archives_from(
+            &parts,
+            &[],
+        ));
+        app.archive_completed_epoch = Some(app.archive_epoch.get());
+    }
+
+    /// Loose material, its green diffuse and the red NIF slot 0 texture.
+    fn fo4_app(material: &[u8]) -> (App, PathBuf) {
+        let from_material = "Textures/Synthetic/FromMaterial.dds";
+        let slot0 = "Textures/Synthetic/Diffuse.dds";
+        let (mut app, root) =
+            crate::test_support::data_app(&[(BGSM, ""), (from_material, ""), (slot0, "")], &[]);
+        let mod_root = root.join("mods/AAA");
+        std::fs::write(mod_root.join(BGSM), material).unwrap();
+        std::fs::write(mod_root.join(from_material), dds([0, 255, 0, 255])).unwrap();
+        std::fs::write(mod_root.join(slot0), dds([255, 0, 0, 255])).unwrap();
+        loose_map(&mut app);
+        (app, root)
+    }
+
+    fn fo4_model(double_sided: bool) -> Model {
+        let json = include_str!("../tests/fixtures/nif_render_fo4.json").replace(
+            "\"double_sided\":true",
+            &format!("\"double_sided\":{double_sided}"),
+        );
+        Model {
+            scene: Arc::new(nif_render::parse(json.as_bytes()).unwrap()),
+            ..fixture_model()
+        }
+    }
+
+    #[test]
+    fn fo4_material_diffuse_replaces_the_nif_slot_and_falls_back_when_unusable() {
+        let (mut app, root) = fo4_app(&material(b"BGSM", 2, true, b"Synthetic\\FromMaterial.dds"));
+        let bgsm = root.join("mods/AAA").join(BGSM);
+        let cancel = AtomicBool::new(false);
+        let mut model = fo4_model(false);
+        let (requests, warnings) = material_requests(&app, &model);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(matches!(&requests[..], [(key, ProviderSource::Loose(path))]
+            if key == "materials/synthetic/triangle.bgsm" && *path == bgsm));
+        next_phase(&app, &model)(&mut model, &cancel);
+        assert!(model.materials_read && model.image.is_none());
+        let mesh = &model.scene.meshes[0];
+        assert_eq!(
+            mesh.diffuse_key(),
+            Some("textures/synthetic/frommaterial.dds")
+        );
+        assert!(mesh.material.double_sided);
+        assert!(model.dependencies.iter().any(|(path, _)| *path == bgsm));
+        assert!(!model
+            .scene
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("materials/")));
+        next_phase(&app, &model)(&mut model, &cancel);
+        assert_eq!(
+            model.textures["textures/synthetic/frommaterial.dds"].rgba,
+            [0, 255, 0, 255]
+        );
+        assert!(model.image.as_ref().is_some_and(Result::is_ok));
+
+        // Missing, not a material, and an empty first string: slot 0 stays.
+        for (bytes, warning, two_sided) in [
+            (None, Some(t("nif_material_missing")), false),
+            (
+                Some(b"BGSM not a material".to_vec()),
+                Some(t("nif_material_bad")),
+                false,
+            ),
+            (Some(material(b"BGEM", 2, true, b"")), None, true),
+        ] {
+            match bytes {
+                Some(bytes) => std::fs::write(&bgsm, bytes),
+                None => std::fs::remove_file(&bgsm),
+            }
+            .unwrap();
+            loose_map(&mut app);
+            let mut model = fo4_model(false);
+            next_phase(&app, &model)(&mut model, &cancel);
+            assert!(model.materials_read);
+            let mesh = &model.scene.meshes[0];
+            assert_eq!(mesh.diffuse_key(), Some("textures/synthetic/diffuse.dds"));
+            assert_eq!(mesh.material.double_sided, two_sided);
+            let found: Vec<_> = model
+                .scene
+                .warnings
+                .iter()
+                .filter(|w| w.starts_with("materials/"))
+                .cloned()
+                .collect();
+            let expected: Vec<_> = warning
+                .map(|w| format!("materials/synthetic/triangle.bgsm: {w}"))
+                .into_iter()
+                .collect();
+            assert_eq!(found, expected);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn fo4_material_phase_runs_first_and_a_changed_material_discards_the_preview() {
+        let (mut app, root) = fo4_app(&material(b"BGSM", 2, false, b"Synthetic\\FromMaterial.dds"));
+        let path = root.join("mesh.nif");
+        std::fs::write(&path, b"source").unwrap();
+        let bgsm = root.join("mods/AAA").join(BGSM);
+        let cancel = AtomicBool::new(false);
+        for change_material in [false, true] {
+            let _ = crate::file_preview::start(&mut app, path.clone(), None, None, None);
+            let id = app.preview_pending.as_ref().unwrap().id;
+            let mut preview = Preview::Nif {
+                path: path.clone(),
+                provenance: None,
+                model: fo4_model(true),
+            };
+            // Call 1 is the material phase: new diffuse key, no image yet.
+            assert!(prepare_textures(&app, id, &preview).is_some());
+            let model = model_mut(&mut preview).unwrap();
+            next_phase(&app, model)(model, &cancel);
+            assert!(model.materials_read && model.image.is_none() && model.textures.is_empty());
+            assert_eq!(
+                model.scene.meshes[0].diffuse_key(),
+                Some("textures/synthetic/frommaterial.dds")
+            );
+            // A one-sided material does not cull a two-sided NIF shape.
+            assert!(model.scene.meshes[0].material.double_sided);
+            if change_material {
+                std::fs::write(&bgsm, material(b"BGSM", 2, false, b"Other.dds")).unwrap();
+                assert!(prepare_textures(&app, id, &preview).is_none());
+                crate::file_preview::complete(&mut app, id, preview);
+                assert!(app.preview.is_none());
+                assert_eq!(app.status.as_deref(), Some(t("preview_discarded")));
+                continue;
+            }
+            // Call 2 is the texture phase, which renders.
+            assert!(prepare_textures(&app, id, &preview).is_some());
+            let model = model_mut(&mut preview).unwrap();
+            next_phase(&app, model)(model, &cancel);
+            assert_eq!(model.textures.len(), 1);
+            assert!(model.image.as_ref().is_some_and(Result::is_ok));
+            // Call 3 has nothing left to do.
+            assert!(prepare_textures(&app, id, &preview).is_none());
+            crate::file_preview::complete(&mut app, id, preview);
+            assert!(app.preview.is_some());
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
