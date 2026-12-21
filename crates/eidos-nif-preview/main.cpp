@@ -519,8 +519,10 @@ struct Scene {
     return tail == ".bgsm" || tail == ".bgem" ? name : "";
   }
 
-  void validate_graph() {
+  // Returns which blocks some node lists as a child.
+  std::vector<bool> validate_graph() {
     std::vector<unsigned char> state(blocks.size());
+    std::vector<bool> hasParent(blocks.size());
     std::function<void(uint32_t, unsigned)> visit = [&](uint32_t id,
                                                         unsigned depth) {
       require(id < blocks.size(), "NIF scene reference is out of bounds");
@@ -538,6 +540,7 @@ struct Scene {
           require(dynamic_cast<NiAVObject *>(blocks[child.index].get()) ||
                       dynamic_cast<NiUnknown *>(blocks[child.index].get()),
                   "NIF child reference is not a scene object");
+          hasParent[child.index] = true;
           visit(child.index, depth + 1);
         }
       }
@@ -545,10 +548,11 @@ struct Scene {
     };
     for (uint32_t i = 0; i < blocks.size(); ++i)
       visit(i, 0);
+    return hasParent;
   }
 
   std::string json() {
-    validate_graph();
+    const auto hasParent = validate_graph();
     JsonBuffer buffer;
     std::ostream out(&buffer);
     out.exceptions(std::ios::failbit | std::ios::badbit);
@@ -901,7 +905,9 @@ struct Scene {
     auto walk = [&] {
       for (auto root : header.GetRootBlockIds()) {
         // nif.xml lists a camera among the roots even when it is a child.
-        if (root < blocks.size() && seen[root])
+        // Such a root is drawn only through its parent, so a hidden node or
+        // an inactive switch child above it still applies.
+        if (root < blocks.size() && hasParent[root])
           continue;
         visit(root, identity, 0);
       }

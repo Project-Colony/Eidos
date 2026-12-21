@@ -279,6 +279,12 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
         warnings = hidden_objects["warnings"]
         assert len(warnings) == 2 and warnings[0].endswith("): hidden shape was skipped"), warnings
         assert warnings[1].endswith(hidden), warnings
+        # Listed as a footer root, the shape under the hidden node stays hidden.
+        hidden_bytes = (directory / f"{game}-hidden.nif").read_bytes()
+        assert struct.unpack_from("<II", hidden_bytes, len(hidden_bytes) - 8) == (1, 0)
+        under = int(warnings[1].split()[1])
+        listed = hidden_bytes[:-8] + struct.pack("<3I", 2, 0, under)
+        assert run(write("mutated.nif", listed)) == hidden_objects, game
         # Editor markers are left out unless nothing else would be shown.
         marked = run(directory / f"{game}-editor-marker.nif")
         assert marked["meshes"] == data["meshes"] and marked["bounds"] == data["bounds"], marked["meshes"]
@@ -494,13 +500,15 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
             struct.pack_into("<I", corrupt, offset, value)
             run(write("mutated.nif", corrupt), reason)
         # Oblivion magic effects and Fallout 3 VATS cameras list the camera
-        # as a second root although it is a child of the first. A root
-        # already reached is not drawn again; one listed first still fails.
+        # as a second root although it is a child of the first. A root that
+        # a node lists as a child is drawn only through that node, in either
+        # order. The same root listed twice fails.
         assert struct.unpack_from("<II", original, footer) == (1, 0) and footer + 8 == len(original)
-        listed = original[:footer] + struct.pack("<3I", 2, 0, shape_index)
-        assert run(write("mutated.nif", listed)) == data, game
-        listed = original[:footer] + struct.pack("<3I", 2, shape_index, 0)
-        run(write("mutated.nif", listed), "multiple parents")
+        for roots in [(0, shape_index), (shape_index, 0)]:
+            listed = original[:footer] + struct.pack("<3I", 2, *roots)
+            assert run(write("mutated.nif", listed)) == data, (game, roots)
+        listed = original[:footer] + struct.pack("<3I", 2, 0, 0)
+        run(write("mutated.nif", listed), "duplicate roots")
         if block_type == "NiTriShape":
             # A shape without usable geometry is skipped; the file still parses.
             data_ref = geometry_data_ref(original, stream, shape_offset)
