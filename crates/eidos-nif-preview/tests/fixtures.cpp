@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 using namespace nifly;
 
@@ -10,39 +11,186 @@ int main(int argc, char **argv) {
   if (argc != 2)
     return 1;
   std::filesystem::create_directories(argv[1]);
-  for (bool sse : {false, true}) {
-    for (const std::string mode :
-         {"valid", "mirrored", "bad-index", "nan", "cycle", "dangling",
-          "skinned", "unsupported", "no-normals", "singular", "shear", "deep",
-          "many-vertices", "output-limit", "bad-alpha", "uv-transform",
-          "duplicate-parent", "bad-utf8"}) {
+  struct Game {
+    std::string prefix;
+    NiVersion version;
+    std::vector<std::string> extraModes;
+  };
+  const std::vector<Game> games{
+      {"le", NiVersion::getSK(), {}},
+      {"sse", NiVersion::getSSE(), {}},
+      {"fo3",
+       NiVersion::getFO3(),
+       {"strips", "nolighting", "refraction-flag", "stencil-ccw"}},
+      {"fo4", NiVersion::getFO4(), {"effect", "full-precision", "meshlod"}},
+      {"ob",
+       NiVersion::getOB(),
+       {"strips", "embedded", "unknown-type", "stencil-ccw"}}};
+  for (const auto &game : games) {
+    // Fallout 3 and Oblivion keep every property in propertyRefs: nifly
+    // writes the dedicated shader and alpha refs only for stream > 34.
+    const bool fo3 = game.prefix == "fo3", fo4 = game.prefix == "fo4",
+               ob = game.prefix == "ob";
+    std::vector<std::string> modes{"valid",
+                                   "mirrored",
+                                   "bad-index",
+                                   "nan",
+                                   "cycle",
+                                   "dangling",
+                                   "skinned",
+                                   "unsupported",
+                                   "no-normals",
+                                   "singular",
+                                   "shear",
+                                   "deep",
+                                   "many-vertices",
+                                   "output-limit",
+                                   "bad-alpha",
+                                   "uv-transform",
+                                   "duplicate-parent",
+                                   "bad-utf8",
+                                   "switch",
+                                   "switch-out-of-range"};
+    modes.insert(modes.end(), game.extraModes.begin(), game.extraModes.end());
+    for (const auto &mode : modes) {
+      // Fallout 3 and Oblivion shaders have no UV transform, and one
+      // Oblivion texture path cannot reach the 64 MiB output limit.
+      if ((mode == "uv-transform" && (fo3 || ob)) ||
+          (mode == "output-limit" && ob))
+        continue;
       NifFile nif;
-      nif.Create(sse ? NiVersion::getSSE() : NiVersion::getSK());
+      nif.Create(game.version);
       auto &hdr = nif.GetHeader();
+      const bool strips = mode == "strips";
       std::vector<Vector3> vertices{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
       std::vector<Vector3> normals(3, Vector3(0, 0, 1));
       std::vector<Vector2> uvs{{0, 0}, {1, 0}, {0, 1}};
       std::vector<Triangle> triangles{{0, 1, 2}};
+      if (strips) {
+        // Strip [0,1,2,3] decodes to these two triangles; nifly writes only
+        // their count for NiTriStripsData.
+        vertices.push_back({1, 1, 0});
+        normals.push_back({0, 0, 1});
+        uvs.push_back({1, 1});
+        triangles.push_back({1, 3, 2});
+      }
       if (mode == "shear")
-        normals.assign(3, Vector3(0.70710678f, 0.70710678f, 0));
+        normals.assign(normals.size(), Vector3(0.70710678f, 0.70710678f, 0));
       if (mode == "many-vertices") {
         vertices.resize(60000);
         normals.resize(60000, Vector3(0, 0, 1));
         uvs.resize(60000);
       }
-      auto shape = nif.CreateShapeFromData(
-          "Synthetic \"triangle\"", &vertices, &triangles, &uvs,
-          mode == "no-normals" ? nullptr : &normals);
-      auto shader = nif.GetShader(shape);
-      auto textureSet = hdr.GetBlock(shader->TextureSetRef());
-      textureSet->textures[0].get() = "textures\\synthetic\\diffuse.dds";
-      textureSet->textures[1].get() = "textures\\synthetic\\normal.dds";
-      shader->SetAlpha(0.5f);
-      shader->SetDoubleSided(true);
+      const auto normalsPtr = mode == "no-normals" ? nullptr : &normals;
+      // CreateShapeFromData would write a Fallout 3 shader into an Oblivion
+      // file and cannot make strips, so those games build geometry by hand.
+      auto makeShape = [&](const std::string &name) -> NiShape * {
+        if (!fo3 && !ob) {
+          auto created = nif.CreateShapeFromData(name, &vertices, &triangles,
+                                                 &uvs, normalsPtr);
+          if (mode != "meshlod")
+            return created;
+          auto lod = std::make_unique<BSMeshLODTriShape>();
+          lod->Create(hdr.GetVersion(), &vertices, &triangles, &uvs,
+                      normalsPtr);
+          lod->name.get() = name;
+          lod->lodSize0 = 1;
+          lod->ShaderPropertyRef()->index = created->ShaderPropertyRef()->index;
+          auto result = lod.get();
+          hdr.ReplaceBlock(nif.GetBlockID(created), std::move(lod));
+          return result;
+        }
+        std::unique_ptr<NiTriBasedGeomData> data;
+        std::unique_ptr<NiTriBasedGeom> geometry;
+        if (strips) {
+          auto stripsData = std::make_unique<NiTriStripsData>();
+          // NiTriStripsData::SetTriangles is a no-op, so fill the strip.
+          stripsData->stripsInfo.stripLengths.resize(1);
+          stripsData->stripsInfo.stripLengths[0] = 4;
+          stripsData->stripsInfo.points = {{0, 1, 2, 3}};
+          data = std::move(stripsData);
+          geometry = std::make_unique<NiTriStrips>();
+        } else {
+          data = std::make_unique<NiTriShapeData>();
+          geometry = std::make_unique<NiTriShape>();
+        }
+        data->Create(hdr.GetVersion(), &vertices, &triangles, &uvs, normalsPtr);
+        geometry->name.get() = name;
+        geometry->SetGeomData(data.get());
+        geometry->DataRef()->index = hdr.AddBlock(std::move(data));
+        auto result = geometry.get();
+        nif.GetRootNode()->childRefs.AddBlockRef(
+            hdr.AddBlock(std::move(geometry)));
+        return result;
+      };
+      auto shape = makeShape("Synthetic \"triangle\"");
+      auto addProperty = [&](auto block) {
+        auto result = block.get();
+        shape->propertyRefs.AddBlockRef(hdr.AddBlock(std::move(block)));
+        return result;
+      };
+      NiShader *shader = nullptr;
+      if (fo3 && mode == "nolighting") {
+        auto noLighting = std::make_unique<BSShaderNoLightingProperty>();
+        noLighting->baseTexture.get() = "textures\\synthetic\\diffuse.dds";
+        shader = addProperty(std::move(noLighting));
+      } else if (fo3) {
+        auto lighting = std::make_unique<BSShaderPPLightingProperty>();
+        lighting->TextureSetRef()->index = hdr.AddBlock(
+            std::make_unique<BSShaderTextureSet>(hdr.GetVersion()));
+        // SetDoubleSided sets this bit, which means refraction tint on
+        // Fallout 3; the mesh stays one-sided.
+        if (mode == "refraction-flag")
+          lighting->shaderFlags2 |= F3SF2_REFRACTION_TINT;
+        shader = addProperty(std::move(lighting));
+      } else if (ob) {
+        auto source = std::make_unique<NiSourceTexture>();
+        source->fileName.get() = "textures\\synthetic\\diffuse.dds";
+        if (mode == "embedded") {
+          source->useExternal = false;
+          source->dataRef.index = hdr.AddBlock(std::make_unique<NiPixelData>());
+        }
+        auto texturing = std::make_unique<NiTexturingProperty>();
+        texturing->hasBaseTex = true;
+        texturing->baseTex.sourceRef.index = hdr.AddBlock(std::move(source));
+        addProperty(std::move(texturing));
+      } else {
+        shader = nif.GetShader(shape);
+      }
+      BSShaderTextureSet *textureSet = nullptr;
+      if (shader && shader->HasTextureSet()) {
+        textureSet = hdr.GetBlock(shader->TextureSetRef());
+        textureSet->textures[0].get() = "textures\\synthetic\\diffuse.dds";
+        textureSet->textures[1].get() = "textures\\synthetic\\normal.dds";
+      }
+      NiShader *alphaSource = shader;
       auto alpha = std::make_unique<NiAlphaProperty>();
       alpha->flags = 4845;
       alpha->threshold = 42;
-      shape->AlphaPropertyRef()->index = hdr.AddBlock(std::move(alpha));
+      if (fo3 || ob) {
+        auto material = std::make_unique<NiMaterialProperty>();
+        material->SetAlpha(0.5f);
+        alphaSource = addProperty(std::move(material));
+        addProperty(std::move(alpha));
+        if (mode != "refraction-flag") {
+          // nifly writes flags bits 10-11 for Fallout 3 and drawMode for
+          // Oblivion; both are set so one stencil serves both games.
+          auto stencil = std::make_unique<NiStencilProperty>();
+          const uint32_t draw = mode == "stencil-ccw" ? DRAW_CCW : DRAW_BOTH;
+          stencil->flags = static_cast<uint16_t>((stencil->flags & ~DRAW_MASK) |
+                                                 (draw << DRAW_POS));
+          stencil->drawMode = draw;
+          addProperty(std::move(stencil));
+        }
+      } else {
+        shader->SetAlpha(0.5f);
+        shader->SetDoubleSided(true);
+        if (fo4) {
+          shader->name.get() = "materials\\synthetic\\triangle.bgsm";
+          shader->SetWetMaterialName("");
+        }
+        shape->AlphaPropertyRef()->index = hdr.AddBlock(std::move(alpha));
+      }
       auto root = nif.GetRootNode();
       root->transform.translation = Vector3(10, 20, 30);
       root->transform.rotation = Matrix3(0, -1, 0, 1, 0, 0, 0, 0, 1);
@@ -53,7 +201,22 @@ int main(int argc, char **argv) {
       child->transform.translation = Vector3(1, 0, 0);
       auto childId = hdr.AddBlock(std::move(child));
       root->childRefs.AddBlockRef(childId);
-      nif.SetParentNode(shape, childPtr);
+      NiNode *parent = childPtr;
+      if (mode == "switch" || mode == "switch-out-of-range") {
+        // Child 0 holds a second shape that must stay hidden; child 1 is the
+        // golden triangle. Index 7 names no child at all.
+        auto switchNode = std::make_unique<NiSwitchNode>();
+        switchNode->name.get() = "Switch";
+        switchNode->index = mode == "switch" ? 1 : 7;
+        auto inactive = std::make_unique<NiNode>();
+        auto inactivePtr = inactive.get();
+        inactive->name.get() = "Inactive";
+        switchNode->childRefs.AddBlockRef(hdr.AddBlock(std::move(inactive)));
+        parent = switchNode.get();
+        childPtr->childRefs.AddBlockRef(hdr.AddBlock(std::move(switchNode)));
+        nif.SetParentNode(makeShape("Inactive \"triangle\""), inactivePtr);
+      }
+      nif.SetParentNode(shape, parent);
       if (mode == "mirrored")
         shape->transform.scale = -1;
       if (mode == "singular")
@@ -75,15 +238,22 @@ int main(int argc, char **argv) {
       if (mode == "dangling")
         childPtr->childRefs.AddBlockRef(99999);
       if (mode == "skinned") {
-        shape->SetSkinned(true);
-        shader->SetSkinned(true);
+        // NiGeometry::SetSkinned is a no-op, so older games get a skin
+        // instance.
+        if (fo3 || ob)
+          shape->SkinInstanceRef()->index =
+              hdr.AddBlock(std::make_unique<NiSkinInstance>());
+        else
+          shape->SetSkinned(true);
+        if (shader)
+          shader->SetSkinned(true);
       }
-      if (mode == "unsupported")
+      if (mode == "unsupported" || mode == "unknown-type")
         hdr.AddBlock(std::make_unique<NiIntegerExtraData>());
       if (mode == "bad-utf8")
         shape->name.get() = std::string("\xc0\x80", 2);
       if (mode == "bad-alpha")
-        shader->SetAlpha(2);
+        alphaSource->SetAlpha(2);
       if (mode == "duplicate-parent")
         root->childRefs.AddBlockRef(nif.GetBlockID(shape));
       if (mode == "uv-transform") {
@@ -96,9 +266,11 @@ int main(int argc, char **argv) {
         for (auto &path : textureSet->textures)
           path.get() = std::string(4096, '\x01');
         for (int i = 0; i < 180; ++i) {
-          auto duplicate = nif.CreateShapeFromData(
-              "Repeated material", &vertices, &triangles, &uvs, &normals);
-          duplicate->ShaderPropertyRef()->index = nif.GetBlockID(shader);
+          auto duplicate = makeShape("Repeated material");
+          if (fo3)
+            duplicate->propertyRefs.AddBlockRef(nif.GetBlockID(shader));
+          else
+            duplicate->ShaderPropertyRef()->index = nif.GetBlockID(shader);
         }
       }
       if (mode == "deep") {
@@ -113,14 +285,26 @@ int main(int argc, char **argv) {
       }
       if (mode == "many-vertices") {
         for (int i = 0; i < 4; ++i)
-          nif.CreateShapeFromData("Large", &vertices, &triangles, &uvs,
-                                  &normals);
+          makeShape("Large");
       }
+      if (mode == "effect") {
+        auto effect = std::make_unique<BSEffectShaderProperty>();
+        effect->name.get() = "materials\\synthetic\\glow.bgem";
+        effect->sourceTexture.get() = "textures\\synthetic\\glow.dds";
+        shape->ShaderPropertyRef()->index = hdr.AddBlock(std::move(effect));
+      }
+      if (mode == "full-precision")
+        dynamic_cast<BSTriShape *>(shape)->SetFullPrecision(true);
+      // Oblivion keeps tangents in an extra NiBinaryExtraData block that the
+      // preview does not read; without tangents nifly writes no such block.
+      if (ob)
+        for (auto geometry : nif.GetShapes())
+          geometry->SetTangents(false);
       NifSaveOptions options;
       options.optimize = false;
       options.sortBlocks = false;
-      auto path = std::filesystem::path(argv[1]) /
-                  ((sse ? "sse-" : "le-") + mode + ".nif");
+      auto path =
+          std::filesystem::path(argv[1]) / (game.prefix + "-" + mode + ".nif");
       if (nif.Save(path, options) != 0)
         throw std::runtime_error("fixture save failed");
     }
