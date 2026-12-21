@@ -20,12 +20,13 @@ int main(int argc, char **argv) {
       {"le",
        NiVersion::getSK(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "refraction",
-        "refraction-only", "marker-effect-only", "geometry-marker-effect"}},
+        "refraction-only", "marker-effect-only", "geometry-marker-effect",
+        "effect-only"}},
       {"sse",
        NiVersion::getSSE(),
        {"effect-vertex-alpha", "effect-no-vertex-alpha", "effect-no-blend",
         "effect-textured", "effect-no-colors", "refraction", "refraction-only",
-        "marker-effect-only", "geometry-marker-effect"}},
+        "marker-effect-only", "geometry-marker-effect", "effect-only"}},
       {"fo3",
        NiVersion::getFO3(),
        {"strips", "nolighting", "refraction-flag", "stencil-ccw", "segmented",
@@ -307,7 +308,8 @@ int main(int argc, char **argv) {
       if (mode == "effect-vertex-alpha" || mode == "effect-no-vertex-alpha" ||
           mode == "effect-no-blend" || mode == "effect-bgem-untextured" ||
           mode == "effect-textured" || mode == "effect-no-colors" ||
-          markerEffectOnly || mode == "geometry-marker-effect") {
+          markerEffectOnly || mode == "geometry-marker-effect" ||
+          mode == "effect-only") {
         auto card = makeShape("Effect card");
         card->transform.translation = Vector3(1000, 0, 0);
         nif.SetParentNode(card, childPtr);
@@ -349,6 +351,10 @@ int main(int argc, char **argv) {
       // Lowercase: the name rule ignores ASCII case.
       if (mode == "editor-marker-only" || markerEffectOnly)
         shape->name.get() = "editormarker";
+      // The golden shape is hidden, so the effect card is the only drawable
+      // shape and no marker starts the second walk.
+      if (mode == "effect-only")
+        shape->flags |= 1;
       // The golden shape, the only shape of the file, gets the Refraction flag.
       if (mode == "refraction-only") {
         auto flagged = dynamic_cast<BSShaderProperty *>(shader);

@@ -328,6 +328,11 @@ with tempfile.TemporaryDirectory(prefix="eidos-nif-tests-") as directory:
                                      shown_anyway + "untextured effect shape is displayed without its vertex alpha",
                                      "vertex colors are not displayed",
                                      "shape is not in the displayed scene and was skipped"], only["warnings"]
+            effect_only = run(directory / f"{game}-effect-only.nif")
+            assert [m["name"] for m in effect_only["meshes"]] == ["Effect card"], effect_only["meshes"]
+            assert reasons(effect_only) == ["hidden shape was skipped",
+                                            shown_anyway + "untextured effect shape is displayed without its vertex alpha",
+                                            "vertex colors are not displayed"], effect_only["warnings"]
             geometry = run(directory / f"{game}-geometry-marker-effect.nif")
             assert geometry["meshes"] == data["meshes"] and geometry["bounds"] == data["bounds"], geometry["meshes"]
             assert reasons(geometry) == ["editor marker is not displayed",
