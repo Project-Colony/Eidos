@@ -347,21 +347,13 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
     // in the column it pushed the rows down under the pointer (the #120 pattern),
     // and the next click toggled the row above. The scrim cancels it.
     if let Some(card) = disable_confirm_dialog(app) {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CancelDisable)
-            .on_right_press(Message::CancelDisable);
-        let card = container(mouse_area(card).on_press(Message::Noop)).center(Length::Fill);
-        layers = layers.push(scrim).push(card);
+        layers = layers.push(dialog_over(Message::CancelDisable, card));
     }
 
     // The per-mod info dialog is a centered modal (MO2's modinfodialog).
     if let Some(i) = app.info_mod {
         if i < app.mods.len() {
-            let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(Message::CloseInfo)
-                .on_right_press(Message::CloseInfo);
-            let dialog = container(mod_info_dialog(app, i)).center(Length::Fill);
-            layers = layers.push(scrim).push(dialog);
+            layers = layers.push(dialog_over(Message::CloseInfo, mod_info_dialog(app, i)));
         }
     }
 
@@ -394,8 +386,7 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
     // report before it had been read.
     if let Some(job) = &app.transfer_job {
         let scrim = iced::widget::opaque(Space::new().width(Length::Fill).height(Length::Fill));
-        let card = container(mouse_area(transfer_dialog(job)).on_press(Message::Noop))
-            .center(Length::Fill);
+        let card = container(transfer_dialog(job)).center(Length::Fill);
         layers = layers.push(scrim).push(card);
     }
 
@@ -403,27 +394,20 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
     // Below the collision chooser in the stack: a collision raised BY the picker
     // has to be the thing you can click.
     if let Some(p) = &app.picker {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::PickerCancel);
-        layers = layers
-            .push(scrim)
-            .push(container(install_picker_dialog(p)).center(Length::Fill));
+        layers = layers.push(dialog_over(Message::PickerCancel, install_picker_dialog(p)));
     }
 
     // The install-collision chooser is a centered modal (MO2's QueryOverwriteDialog).
     if let Some(c) = &app.collision {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CollisionCancel);
-        let dialog = container(collision_dialog(c)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::CollisionCancel, collision_dialog(c)));
     }
 
     // The Executables editor (MO2's Modify Executables dialog).
     if let Some(state) = &app.executables {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseExecutablesDialog);
-        let dialog = container(executables_dialog(app, state)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseExecutablesDialog,
+            executables_dialog(app, state),
+        ));
     }
 
     // The filter pane, hanging under its button.
@@ -464,34 +448,28 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
 
     // The Backups dialog (MO2's Create Backup / Restore Backup).
     if let Some(state) = &app.backups {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseBackupsDialog);
-        let dialog = container(backups_dialog(state)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseBackupsDialog,
+            backups_dialog(state),
+        ));
     }
 
     // The Categories dialog (MO2's Change Categories).
     if let Some(state) = &app.categories_dialog {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseCategoriesDialog);
-        let dialog = container(categories_dialog(state)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseCategoriesDialog,
+            categories_dialog(state),
+        ));
     }
 
     // The Extensions list.
     if app.addons_open {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseAddons);
-        let dialog = container(addons_dialog(app)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::CloseAddons, addons_dialog(app)));
     }
 
     // The log pane (MO2's dockable log view).
     if let Some(state) = &app.log_pane {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseLogPane);
-        let dialog = container(log_pane_dialog(state)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::CloseLogPane, log_pane_dialog(state)));
     }
 
     // The INI editor (MO2's bundled tool plugin).
@@ -508,10 +486,7 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
 
     // The About box (Help menu).
     if app.about_open {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseAbout);
-        let dialog = container(about_dialog()).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::CloseAbout, about_dialog()));
     }
 
     // A file is hovering over the window: say the drop will be taken. The flag
@@ -542,10 +517,7 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
 
     // The preview pane.
     if let Some(p) = &app.preview {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::ClosePreview);
-        let dialog = container(preview_dialog(p)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::ClosePreview, preview_dialog(p)));
     }
 
     // The collection browser.
@@ -559,37 +531,32 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
 
     // The instance manager (MO2's Manage Instances).
     if app.instances_open {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseInstanceManager);
-        let dialog = container(instances_dialog(app)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseInstanceManager,
+            instances_dialog(app),
+        ));
     }
 
-    // Pack and unpack. Their cards swallow their own presses: both carry a
-    // block of computed text somebody will click on while reading it, and a
-    // `container` does not take mouse events, so without this that click falls
-    // through to the scrim and dismisses what they were reading.
+    // Pack and unpack.
     if let Some(state) = &app.pack {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::ClosePackDialog);
-        let dialog = container(mouse_area(pack_dialog(app, state)).on_press(Message::Noop))
-            .center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::ClosePackDialog,
+            pack_dialog(app, state),
+        ));
     }
     if let Some(state) = &app.unpack {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseUnpackDialog);
-        let dialog = container(mouse_area(unpack_dialog(state)).on_press(Message::Noop))
-            .center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseUnpackDialog,
+            unpack_dialog(state),
+        ));
     }
 
     // The Export dialog (MO2's Export to csv).
     if let Some(state) = &app.export {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseExportDialog);
-        let dialog = container(export_dialog(app, state)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseExportDialog,
+            export_dialog(app, state),
+        ));
     }
 
     // The File dropdown floats just under the menu bar, at the File item.
@@ -631,43 +598,27 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
     // The LOOT report (MO2's post-sort dialog): a centered modal listing general
     // messages + per-plugin missing masters / messages / dirty advice.
     if let Some(report) = &app.loot_report {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseLootReport);
-        // The card swallows its own presses. A `container` does not take mouse
-        // events, so without this a click anywhere ON the report fell through to
-        // the scrim behind it and dismissed the thing the user was reading.
-        let dialog = container(mouse_area(loot_report_dialog(report)).on_press(Message::Noop))
-            .center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseLootReport,
+            loot_report_dialog(report),
+        ));
     }
 
     // Under the review: a step refused for a waiting review opens it on top.
     if app.bisect_open {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::BisectHide)
-            .on_right_press(Message::BisectHide);
-        let dialog =
-            container(mouse_area(bisect_panel(app)).on_press(Message::Noop)).center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::BisectHide, bisect_panel(app)));
     }
 
     if let Some(choice) = app.test_dialog {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseTestDialog)
-            .on_right_press(Message::CloseTestDialog);
-        let dialog = container(mouse_area(test_dialog(app, choice)).on_press(Message::Noop))
-            .center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(
+            Message::CloseTestDialog,
+            test_dialog(app, choice),
+        ));
     }
 
     // A click outside is Decide later: it changes nothing on disk.
     if let Some(review) = &app.test_review {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::ReviewLater)
-            .on_right_press(Message::ReviewLater);
-        let dialog = container(mouse_area(review_dialog(review)).on_press(Message::Noop))
-            .center(Length::Fill);
-        layers = layers.push(scrim).push(dialog);
+        layers = layers.push(dialog_over(Message::ReviewLater, review_dialog(review)));
     }
 
     // The run lock (MO2's "lock GUI while the application runs"): a full-window
@@ -708,8 +659,7 @@ pub(crate) fn main_screen(app: &App) -> Element<'_, Message> {
             }),
         )
         .on_press(Message::ClosePlayPrompt);
-        let dialog = container(mouse_area(play_prompt_card(prompt)).on_press(Message::Noop))
-            .center(Length::Fill);
+        let dialog = modal(play_prompt_card(prompt));
         layers = layers.push(scrim).push(dialog);
     }
 
