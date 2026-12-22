@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use iced::widget::{button, container, image, mouse_area, Column, Row, Space};
+use iced::widget::{button, container, image, mouse_area, opaque, Column, Row, Space, Stack};
 use iced::{Background, Border, Color, Element, Length, Theme};
 
 use colony_ui::sz;
@@ -111,6 +111,25 @@ pub(crate) fn scrollbar_gutter() -> iced::Padding {
     }
 }
 
+/// A dialog card centred in the window. iced's `Stack` hands a press to the layer
+/// below until a widget captures it, and a `container` never does: without
+/// `opaque`, a click on the card's padding or on plain text reaches the scrim
+/// behind it and closes the dialog.
+pub(crate) fn modal<'a>(card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    container(opaque(card)).center(Length::Fill).into()
+}
+
+/// A [`modal`] over a scrim that sends `outside` for a click beside the card.
+pub(crate) fn dialog_over<'a>(
+    outside: Message,
+    card: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+        .on_press(outside.clone())
+        .on_right_press(outside);
+    Stack::new().push(scrim).push(modal(card)).into()
+}
+
 /// Place a floating card with one corner at `at`, growing away from the nearest
 /// window edge.
 ///
@@ -141,7 +160,8 @@ pub(crate) fn floating_at<'a>(
             0.0
         },
     };
-    container(card)
+    // `opaque` as in [`modal`]: the space between two entries is not outside.
+    container(opaque(card))
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(pad)
@@ -615,7 +635,7 @@ pub(crate) fn dropdown_under<'a>(
     // rather than allowed to run off - and the scrollable gives that squeeze
     // somewhere to go instead of clipping the last items away.
     let room = (win.height - anchor.y - anchor.height - 8.0).max(80.0);
-    let body: Element<'a, Message> = iced::widget::scrollable(card).height(Length::Shrink).into();
+    let body: Element<'a, Message> = opaque(iced::widget::scrollable(card).height(Length::Shrink));
     let pinned = iced::widget::pin(body)
         .x(anchor.x)
         .y(anchor.y + anchor.height);

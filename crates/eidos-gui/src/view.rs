@@ -27,12 +27,7 @@ pub(crate) fn view(app: &App) -> Element<'_, Message> {
     if let Some(w) = &app.installer {
         let mut layers = Stack::new().push(installers::view(w));
         if let Some(preview) = &app.preview {
-            layers = layers
-                .push(
-                    mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                        .on_press(Message::ClosePreview),
-                )
-                .push(container(preview_dialog(preview)).center(Length::Fill));
+            layers = layers.push(dialog_over(Message::ClosePreview, preview_dialog(preview)));
         }
         return layers.into();
     }
@@ -41,10 +36,10 @@ pub(crate) fn view(app: &App) -> Element<'_, Message> {
         // A reinstall collision raised from inside the wizard must be able to
         // show over it (the wizard replaces the whole view).
         if let Some(c) = &app.collision {
-            let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-                .on_press(Message::CollisionCancel);
-            let dialog = container(collision_dialog(c)).center(Length::Fill);
-            return Stack::new().push(base).push(scrim).push(dialog).into();
+            return Stack::new()
+                .push(base)
+                .push(dialog_over(Message::CollisionCancel, collision_dialog(c)))
+                .into();
         }
         return base;
     }
@@ -88,17 +83,18 @@ pub(crate) fn view(app: &App) -> Element<'_, Message> {
     // `main_screen`, it would be a button that silently does nothing on exactly
     // the machine it exists for.
     if let Some(job) = &app.transfer_job {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill));
-        let card = container(mouse_area(transfer_dialog(job)).on_press(Message::Noop))
-            .center(Length::Fill);
+        let scrim = iced::widget::opaque(Space::new().width(Length::Fill).height(Length::Fill));
+        let card = container(transfer_dialog(job)).center(Length::Fill);
         return Stack::new().push(base).push(scrim).push(card).into();
     }
     if let Some(state) = &app.unpack {
-        let scrim = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-            .on_press(Message::CloseUnpackDialog);
-        let dialog = container(mouse_area(unpack_dialog(state)).on_press(Message::Noop))
-            .center(Length::Fill);
-        return Stack::new().push(base).push(scrim).push(dialog).into();
+        return Stack::new()
+            .push(base)
+            .push(dialog_over(
+                Message::CloseUnpackDialog,
+                unpack_dialog(state),
+            ))
+            .into();
     }
     base
 }
@@ -2351,23 +2347,11 @@ pub(crate) fn filter_pane<'a>(app: &App) -> Element<'a, Message> {
     // Twenty rows outgrow a small window. An embedded scrollbar takes its own
     // width instead of covering the "only" and "except" labels.
     col = col.push(container(scrollable(rows).spacing(2)).max_height(scaled(440.0)));
-    // Wrapped in a mouse_area that SWALLOWS the press. iced's Stack dispatches
-    // top-down and stops only when a widget captures the event; a bare container
-    // never captures, so every click landing on the card's own padding, on the
-    // header text, or in the gap between two rows fell straight through to the
-    // full-window catcher behind it and closed the pane. `on_right_press` is set
-    // for the same reason: mouse_area captures a right press only when it has a
-    // handler, so without it a right-click reached the mod list THROUGH the open
-    // pane and opened a context menu underneath it.
-    mouse_area(
-        container(col)
-            .width(Length::Fixed(scaled(260.0)))
-            .padding(6)
-            .style(card_style),
-    )
-    .on_press(Message::Noop)
-    .on_right_press(Message::Noop)
-    .into()
+    container(col)
+        .width(Length::Fixed(scaled(260.0)))
+        .padding(6)
+        .style(card_style)
+        .into()
 }
 
 /// A small separator line inside the context menu.
@@ -2817,38 +2801,29 @@ pub(crate) fn menu_frame<'a>(content: Element<'a, Message>) -> Element<'a, Messa
     // labels the program already ships - "Game INIs (in the Proton prefix)",
     // "Back to load order (drag needs it)", "Pack this instance..." - were
     // wrapping to a second line inside a list of single-line rows.
-    mouse_area(
-        container(content)
-            .width(Length::Fixed(scaled(240.0)))
-            .padding(6)
-            .style(|_t: &Theme| container::Style {
-                background: Some(Background::Color(pal().bg_card)),
-                border: Border {
-                    color: accent(),
-                    width: 1.0,
-                    radius: 3.0.into(),
-                },
-                // The one thing that says "this is on top of the window" rather
-                // than "this is part of it". The card fill is 1.10:1 against the
-                // page behind it and the border is the same hairline the panels
-                // already draw, so without a shadow a menu and a panel are the
-                // same object.
-                shadow: iced::Shadow {
-                    color: shade(0.28),
-                    offset: iced::Vector::new(0.0, 3.0),
-                    blur_radius: 10.0,
-                },
-                ..Default::default()
-            }),
-    )
-    // Swallow the press. iced's Stack dispatches top-down and stops only when a
-    // widget CAPTURES the event; a bare container never does, so a click on the
-    // frame's padding, on a separator, or on an inert row fell through to the
-    // dismiss catcher behind and closed the menu the user was reading. The
-    // filter pane already guarded itself this way; the menus did not.
-    .on_press(Message::Noop)
-    .on_right_press(Message::Noop)
-    .into()
+    container(content)
+        .width(Length::Fixed(scaled(240.0)))
+        .padding(6)
+        .style(|_t: &Theme| container::Style {
+            background: Some(Background::Color(pal().bg_card)),
+            border: Border {
+                color: accent(),
+                width: 1.0,
+                radius: 3.0.into(),
+            },
+            // The one thing that says "this is on top of the window" rather
+            // than "this is part of it". The card fill is 1.10:1 against the
+            // page behind it and the border is the same hairline the panels
+            // already draw, so without a shadow a menu and a panel are the
+            // same object.
+            shadow: iced::Shadow {
+                color: shade(0.28),
+                offset: iced::Vector::new(0.0, 3.0),
+                blur_radius: 10.0,
+            },
+            ..Default::default()
+        })
+        .into()
 }
 
 #[cfg(test)]

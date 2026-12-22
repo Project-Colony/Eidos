@@ -2664,3 +2664,83 @@ fn narrow_panes_reflow_instead_of_squeezing() {
         "Modified kept in a narrow pane"
     );
 }
+
+/// iced hands a press to the layer below until a widget captures it, and a
+/// `container` never does: a click on a dialog's padding or on plain text used
+/// to reach the scrim behind it and close the dialog.
+#[test]
+fn a_click_on_a_dialog_or_menu_never_closes_it() {
+    let _look = crate::test_support::look_lock();
+    type Open = fn(&mut App);
+    let cases: [(&str, Open, &str); 6] = [
+        (
+            "preview",
+            |a| {
+                a.preview = Some(crate::file_preview::unsupported(
+                    Path::new("plain text.bin"),
+                    "nothing to show",
+                ))
+            },
+            "nothing to show",
+        ),
+        ("mod info", |a| a.info_mod = Some(0), "A"),
+        ("about", |a| a.about_open = true, t("about_blurb")),
+        ("extensions", |a| a.addons_open = true, t("ext_title")),
+        (
+            "instances",
+            |a| a.instances_open = true,
+            t("instances_title"),
+        ),
+        ("mod menu", |a| a.menu_mod = Some(0), "A"),
+    ];
+    for (name, open, text) in cases {
+        let mut app = crate::test_support::nav_app(&["A", "B"]);
+        app.window = SIZE;
+        app.menu_at = Some(Point::new(500.0, 300.0));
+        open(&mut app);
+        let mut renderer = renderer();
+        // The last match: the dialog is drawn above the mod list.
+        let at = positions(crate::view(&app), &mut renderer)
+            .labels
+            .into_iter()
+            .rev()
+            .find(|(label, _)| label == text)
+            .unwrap_or_else(|| panic!("{name}: no label {text}"))
+            .1;
+        // On the text itself, and in the empty space just beside its start.
+        for point in [at.center(), Point::new(at.x - 3.0, at.y + at.height / 2.0)] {
+            for button in [mouse::Button::Left, mouse::Button::Right] {
+                let events = [
+                    Event::Mouse(mouse::Event::ButtonPressed(button)),
+                    Event::Mouse(mouse::Event::ButtonReleased(button)),
+                ];
+                let (_, messages) = frame(
+                    crate::view(&app),
+                    &mut renderer,
+                    Cache::new(),
+                    &events,
+                    point,
+                    None,
+                );
+                assert!(messages.is_empty(), "{name} at {point:?}: {messages:?}");
+            }
+        }
+    }
+
+    // Outside the card, the click still closes the dialog.
+    let mut app = crate::test_support::nav_app(&["A"]);
+    app.window = SIZE;
+    app.about_open = true;
+    let (_, messages) = frame(
+        crate::view(&app),
+        &mut renderer(),
+        Cache::new(),
+        &click(),
+        Point::new(5.0, SIZE.height - 5.0),
+        None,
+    );
+    assert!(
+        messages.iter().any(|m| matches!(m, Message::CloseAbout)),
+        "{messages:?}"
+    );
+}

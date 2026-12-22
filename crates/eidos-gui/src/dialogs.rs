@@ -2598,7 +2598,7 @@ pub(crate) fn collection_dialog<'a>(state: &CollectionState, free: bool) -> Elem
 /// in height by hundreds of pixels, and a centered card would move its header
 /// and pane buttons under the pointer at each switch.
 pub(crate) fn collection_overlay<'a>(state: &CollectionState, free: bool) -> Element<'a, Message> {
-    container(collection_dialog(state, free))
+    container(iced::widget::opaque(collection_dialog(state, free)))
         .center_x(Length::Fill)
         .align_top(Length::Fill)
         .padding(iced::padding::top(40))
