@@ -39,6 +39,24 @@ fn current(path: &Path, cancel: &AtomicBool) -> Result<Option<Vec<u8>>, InstallE
             .map(Some),
     }
 }
+/// `ini` with `archive` added to or removed from `[Archive] sArchiveList`,
+/// starting from the list a launch gives Oblivion: its built-in default when
+/// the INI names no vanilla archive, so registering one archive does not drop
+/// the vanilla ones.
+pub(super) fn edit_archive_list(ini: &str, archive: &str, register: bool) -> String {
+    let current = eidos_ini::get_key(ini, "Archive", "sArchiveList");
+    let current = eidos_gamedef::oblivion_archive_list(current)
+        .unwrap_or_else(|| current.unwrap_or_default().to_owned());
+    let mut entries: Vec<&str> = current
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(archive))
+        .collect();
+    if register {
+        entries.push(archive);
+    }
+    eidos_ini::set_key(ini, "Archive", "sArchiveList", &entries.join(", "))
+}
 fn effect_target(profile: &Path, name: &str) -> Result<PathBuf, InstallError> {
     if !matches!(
         name,
@@ -99,19 +117,7 @@ pub(super) fn prepare(
                     ini_changed = true;
                 }
                 "RegisterBSA" | "UnregisterBSA" => {
-                    let previous =
-                        eidos_ini::get_key(&ini, "Archive", "sArchiveList").unwrap_or("");
-                    let mut entries: Vec<String> = previous
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                    entries.retain(|s| !s.eq_ignore_ascii_case(&a[0]));
-                    if effect.command == "RegisterBSA" {
-                        entries.push(a[0].clone());
-                    }
-                    ini = eidos_ini::set_key(&ini, "Archive", "sArchiveList", &entries.join(", "));
+                    ini = edit_archive_list(&ini, &a[0], effect.command == "RegisterBSA");
                     ini_changed = true;
                 }
                 "ActivatePlugin" | "UncheckESP" => {

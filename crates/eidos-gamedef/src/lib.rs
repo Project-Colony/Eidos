@@ -260,6 +260,54 @@ pub fn nexus_domain_of(game_name: &str) -> Option<&'static str> {
         .filter(|d| !d.is_empty())
 }
 
+/// The `sArchiveList` default built into Oblivion.exe, used when no INI sets
+/// `[Archive] SArchiveList`. `Oblivion_default.ini` names these archives only in
+/// `SMaster*ArchiveFileName` keys, which the executable does not read, so a
+/// profile seeded from it depends on this list. MO2 falls back to the same six
+/// archives (`OblivionDataArchives::vanillaArchives`). Oblivion loads
+/// plugin-named archives for `.esp` files only, so `Oblivion.esm` does not
+/// bring them in.
+pub const OBLIVION_DEFAULT_ARCHIVES: &str =
+    "Oblivion - Meshes.bsa, Oblivion - Textures - Compressed.bsa, \
+     Oblivion - Sounds.bsa, Oblivion - Voices1.bsa, Oblivion - Voices2.bsa, Oblivion - Misc.bsa";
+
+/// The dummy archive Eidos registers for Oblivion's archive invalidation.
+pub const OBLIVION_INVALIDATION_BSA: &str = "Oblivion - Invalidation.bsa";
+
+/// The `SArchiveList` Eidos gives Oblivion when `value` (the INI's, if any)
+/// names no `Oblivion - ` archive besides the invalidation dummy, else `None`.
+/// A missing key means the engine's built-in default. Eidos fills an empty
+/// list, or one without any vanilla archive, the same way: earlier Eidos
+/// versions wrote such lists over a missing key (the dummy alone, or with
+/// archives OMOD scripts registered), and the game then loads none of its
+/// vanilla archives. Every vanilla archive name starts with `Oblivion - `,
+/// localized voice archives included, so a list naming one stands as written.
+/// The default goes after the leading dummy and before the other entries, where
+/// a fresh profile has it. A user who unpacked the vanilla archives gets them
+/// listed again; they are absent from Data then, which the archive plan reports.
+pub fn oblivion_archive_list(value: Option<&str>) -> Option<String> {
+    let entries: Vec<&str> = value
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|a| !a.is_empty())
+        .collect();
+    let is_dummy = |a: &&str| a.eq_ignore_ascii_case(OBLIVION_INVALIDATION_BSA);
+    let vanilla = |a: &&str| {
+        a.get(..11)
+            .is_some_and(|p| p.eq_ignore_ascii_case("oblivion - "))
+            && !is_dummy(a)
+    };
+    if entries.iter().any(vanilla) {
+        return None;
+    }
+    let dummies = entries.iter().take_while(|a| is_dummy(a)).count();
+    let mut list = entries[..dummies].to_vec();
+    list.extend(OBLIVION_DEFAULT_ARCHIVES.split(", "));
+    list.extend(&entries[dummies..]);
+    Some(list.join(", "))
+}
+
 /// The short name of the first game (in [`all`] order) on Nexus domain `domain`.
 pub fn short_name_for_domain(domain: &str) -> Option<&'static str> {
     all()
@@ -471,6 +519,47 @@ fn leak_tools(v: Vec<RawKnownTool>) -> &'static [(&'static str, &'static str)] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_oblivion_list_without_vanilla_archives_gets_the_engine_default() {
+        let d = OBLIVION_DEFAULT_ARCHIVES;
+        let dummy = OBLIVION_INVALIDATION_BSA;
+        for (value, want) in [
+            (None, d.to_string()),
+            (Some(""), d.to_string()),
+            (Some(" , ,"), d.to_string()),
+            (Some(dummy), format!("{dummy}, {d}")),
+            (
+                Some("oblivion - invalidation.bsa ,"),
+                format!("oblivion - invalidation.bsa, {d}"),
+            ),
+            (
+                Some(&*format!("{dummy}, {dummy}")),
+                format!("{dummy}, {dummy}, {d}"),
+            ),
+            // Earlier versions after an OMOD RegisterBSA, before and after a launch.
+            (Some("Foo.bsa"), format!("{d}, Foo.bsa")),
+            (
+                Some(&*format!("{dummy}, Foo.bsa")),
+                format!("{dummy}, {d}, Foo.bsa"),
+            ),
+        ] {
+            assert_eq!(
+                oblivion_archive_list(value).as_deref(),
+                Some(want.as_str()),
+                "{value:?}"
+            );
+        }
+        // Any vanilla archive named, localized ones included: the list stands.
+        for value in [
+            "Oblivion - Meshes.bsa",
+            "Foo.bsa, OBLIVION - MISC.BSA",
+            "Oblivion - Voices Fran\u{e7}ais.bsa",
+            &format!("{dummy}, {d}, Foo.bsa"),
+        ] {
+            assert_eq!(oblivion_archive_list(Some(value)), None, "{value}");
+        }
+    }
 
     /// Every embedded data file parses on its own, and together they are exactly
     /// the catalog Eidos has always shipped: same ids in the same order, same

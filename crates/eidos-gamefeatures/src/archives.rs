@@ -156,7 +156,13 @@ pub fn archive_plan(
         }
     } else {
         for key in keys {
-            if let Some(value) = ini.get(&("archive".into(), (*key).into())) {
+            let mut value = ini.get(&("archive".into(), (*key).into())).cloned();
+            // The list the next launch writes (see `enable_bsa_invalidation`),
+            // which is the engine default when the INI names no vanilla archive.
+            if game_id == "oblivion" {
+                value = eidos_gamedef::oblivion_archive_list(value.as_deref()).or(value);
+            }
+            if let Some(value) = value {
                 registered.extend(
                     value
                         .split(',')
@@ -330,6 +336,69 @@ mod tests {
             ["Base.bsa", "Patch.bsa", "Patch - Textures.bsa"]
         );
         assert_eq!(plan.archives[1].plugin.as_deref(), Some("Patch.esp"));
+    }
+
+    #[test]
+    fn an_oblivion_list_without_vanilla_archives_plans_the_default() {
+        // Oblivion_default.ini names the vanilla archives only in SMaster* keys,
+        // which Oblivion.exe does not read, so a profile seeded from it has no
+        // SArchiveList and the engine loads its built-in list. Eidos plans the
+        // list its next launch writes.
+        let vanilla = [
+            "Oblivion - Meshes.bsa",
+            "Oblivion - Textures - Compressed.bsa",
+            "Oblivion - Sounds.bsa",
+            "Oblivion - Voices1.bsa",
+            "Oblivion - Voices2.bsa",
+            "Oblivion - Misc.bsa",
+        ];
+        let mut files = names(&vanilla);
+        files.push("Oblivion - Invalidation.bsa".into());
+        files.push("Foo.bsa".into());
+        let listed = |ini: &str| {
+            archive_plan(
+                "oblivion",
+                &files,
+                &names(&["Oblivion.esm"]),
+                &names(&[ini]),
+                "en",
+            )
+            .archives
+            .into_iter()
+            .map(|a| a.name)
+            .collect::<Vec<_>>()
+        };
+        let seeded =
+            "[Archive]\r\nSMasterMeshesArchiveFileName=Oblivion - Meshes.bsa\r\nbUseArchives=1\r\n";
+        assert_eq!(listed(seeded), vanilla);
+        assert_eq!(listed("[Archive]\nSArchiveList=\n"), vanilla);
+        // Earlier Eidos versions wrote the invalidation dummy, and archives OMOD
+        // scripts registered, over a missing list; the default goes back in.
+        let mut repaired = vec!["Oblivion - Invalidation.bsa"];
+        repaired.extend(vanilla);
+        assert_eq!(
+            listed("[Archive]\nSArchiveList=Oblivion - Invalidation.bsa\n"),
+            repaired
+        );
+        repaired.push("Foo.bsa");
+        assert_eq!(
+            listed("[Archive]\nSArchiveList=Oblivion - Invalidation.bsa, Foo.bsa\n"),
+            repaired
+        );
+        // A list that names a vanilla archive is the engine's list as written.
+        assert_eq!(
+            listed("[Archive]\nSArchiveList=Oblivion - Meshes.bsa\n"),
+            ["Oblivion - Meshes.bsa"]
+        );
+        // Fallout 3 and New Vegas ship the list in their default INI: no fallback.
+        let plan = archive_plan(
+            "fallout3",
+            &names(&["Fallout - Meshes.bsa"]),
+            &[],
+            &names(&["[Archive]\n"]),
+            "en",
+        );
+        assert!(plan.archives.is_empty());
     }
 
     #[test]
