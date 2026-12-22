@@ -143,6 +143,11 @@ fn model_mut(preview: &mut Preview) -> Option<&mut Model> {
     }
 }
 
+/// The view the controls show: the last one asked for, drawn or not.
+pub(crate) fn shown_view(preview: &Preview) -> Option<nif_render::View> {
+    model(preview).map(|model| model.view)
+}
+
 pub(crate) fn requested_view(preview: &mut Preview, view: nif_render::View) {
     if let Some(model) = model_mut(preview) {
         model.view = view;
@@ -783,7 +788,7 @@ pub(crate) mod tests {
                 } else {
                     content
                 };
-                crate::file_preview::complete(&mut app, id, preview);
+                let _ = crate::file_preview::complete(&mut app, id, preview);
                 let cached = app.preview.clone().unwrap();
                 if replace_source {
                     std::fs::write(&path, b"replacement source").unwrap();
@@ -792,7 +797,7 @@ pub(crate) mod tests {
                 }
                 let _ = crate::file_preview::start_nif(&mut app, path.clone(), Default::default());
                 let id = app.preview_pending.as_ref().unwrap().id;
-                crate::file_preview::complete(&mut app, id, cached);
+                let _ = crate::file_preview::complete(&mut app, id, cached);
                 assert!(
                     app.preview.is_none(),
                     "stale NIF context; archived={archived}, replaced={replace_source}"
@@ -800,6 +805,58 @@ pub(crate) mod tests {
                 std::fs::remove_dir_all(root).unwrap();
             }
         }
+    }
+
+    /// A mouse drag asks for a view many times during one redraw. Restarting the
+    /// redraw each time would show nothing until the mouse stops.
+    #[test]
+    fn a_view_asked_for_during_a_redraw_is_drawn_next() {
+        let (mut app, root) = crate::test_support::data_app(&[], &[]);
+        let path = root.join("mesh.nif");
+        std::fs::write(&path, b"source").unwrap();
+        let _ = crate::file_preview::start(&mut app, path.clone(), None, None, None);
+        let pending = |app: &App| app.preview_pending.as_ref().map(|p| p.id);
+        let model = fixture_model();
+        let drawn = |yaw| {
+            let mut model = model.clone();
+            model.view.yaw = yaw;
+            Preview::Nif {
+                path: path.clone(),
+                provenance: None,
+                model,
+            }
+        };
+        let id = pending(&app).unwrap();
+        let _ = crate::file_preview::complete(&mut app, id, drawn(0.0));
+        assert_eq!(pending(&app), None);
+
+        let view = |yaw| nif_render::View {
+            yaw,
+            ..Default::default()
+        };
+        let _ = crate::file_preview::start_nif(&mut app, path.clone(), view(0.1));
+        let first = pending(&app).unwrap();
+        let cancel = crate::file_preview::pending_cancel(&app, first).unwrap();
+        for yaw in [0.2, 0.3] {
+            let _ = crate::file_preview::start_nif(&mut app, path.clone(), view(yaw));
+        }
+        assert_eq!(pending(&app), Some(first));
+        assert!(!cancel.load(Ordering::Relaxed));
+
+        // The first redraw is shown, then the last view asked for is drawn.
+        let _ = crate::file_preview::complete(&mut app, first, drawn(0.1));
+        let second = pending(&app).unwrap();
+        assert_ne!(second, first);
+        assert_eq!(shown_view(app.preview.as_ref().unwrap()), Some(view(0.3)));
+        let _ = crate::file_preview::complete(&mut app, second, drawn(0.3));
+        assert_eq!(pending(&app), None);
+
+        // Another file still replaces a redraw at once.
+        let _ = crate::file_preview::start_nif(&mut app, path.clone(), view(0.4));
+        let cancel = crate::file_preview::pending_cancel(&app, pending(&app).unwrap()).unwrap();
+        let _ = crate::file_preview::start(&mut app, root.join("other.nif"), None, None, None);
+        assert!(cancel.load(Ordering::Relaxed));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -822,12 +879,12 @@ pub(crate) mod tests {
         let _ = crate::file_preview::start(&mut app, path.clone(), None, None, None);
         let next = app.preview_pending.as_ref().unwrap().id;
         assert!(cancel.load(Ordering::Relaxed));
-        crate::file_preview::complete(&mut app, id, preview.clone());
+        let _ = crate::file_preview::complete(&mut app, id, preview.clone());
         assert_eq!(app.preview_pending.as_ref().unwrap().id, next);
         app.preview_pending.take();
         app.preview = None;
         assert!(prepare_textures(&app, next, &preview).is_none());
-        crate::file_preview::complete(&mut app, next, preview);
+        let _ = crate::file_preview::complete(&mut app, next, preview);
         assert!(app.preview.is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1407,7 +1464,7 @@ pub(crate) mod tests {
             if change_material {
                 std::fs::write(&bgsm, material(b"BGSM", 2, false, b"Other.dds")).unwrap();
                 assert!(prepare_textures(&app, id, &preview).is_none());
-                crate::file_preview::complete(&mut app, id, preview);
+                let _ = crate::file_preview::complete(&mut app, id, preview);
                 assert!(app.preview.is_none());
                 assert_eq!(app.status.as_deref(), Some(t("preview_discarded")));
                 continue;
@@ -1420,7 +1477,7 @@ pub(crate) mod tests {
             assert!(model.image.as_ref().is_some_and(Result::is_ok));
             // Call 3 has nothing left to do.
             assert!(prepare_textures(&app, id, &preview).is_none());
-            crate::file_preview::complete(&mut app, id, preview);
+            let _ = crate::file_preview::complete(&mut app, id, preview);
             assert!(app.preview.is_some());
         }
         std::fs::remove_dir_all(root).unwrap();

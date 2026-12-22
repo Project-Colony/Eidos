@@ -422,6 +422,7 @@ pub(super) const STRINGS: &[(&str, &str)] = &[
     ("preview_reset", "Réinitialiser"),
     ("preview_loading_textures", "Chargement des textures du modèle…"),
     ("preview_model_note", "{n} formes statiques · vue orthographique · textures diffuses et éclairage approximatif"),
+    ("preview_mouse_hint", "Glisser pour tourner, glisser avec le clic droit pour déplacer, molette pour zoomer."),
     ("preview_text_truncated", "Seuls les {kb} premiers Ko sont affichés. Le reste est bien là, simplement pas ici."),
     ("collection_title", "Collection Nexus"),
     ("collection_look_up", "Rechercher"),

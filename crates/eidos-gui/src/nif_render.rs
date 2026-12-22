@@ -115,7 +115,25 @@ pub(crate) struct View {
     pub yaw: f32,
     pub pitch: f32,
     pub zoom: f32,
+    /// Offset of the model right and up, in bounding radii.
+    pub pan: [f32; 2],
     pub wireframe: bool,
+}
+impl View {
+    /// Frame pixels per bounding radius.
+    fn scale(self) -> f32 {
+        HEIGHT as f32 * 0.425 * self.zoom.clamp(0.1, 10.0)
+    }
+    /// Moves the model by that many frame pixels, right and down.
+    pub(crate) fn moved(self, right: f32, down: f32) -> Self {
+        let scale = self.scale();
+        let [x, y] = self.pan;
+        Self {
+            // Far enough to bring any edge to the middle, not to lose the model.
+            pan: [x + right / scale, y - down / scale].map(|v| v.clamp(-1.5, 1.5)),
+            ..self
+        }
+    }
 }
 impl Default for View {
     fn default() -> Self {
@@ -123,6 +141,7 @@ impl Default for View {
             yaw: 0.5,
             pitch: 0.45,
             zoom: 1.0,
+            pan: [0.0; 2],
             wireframe: false,
         }
     }
@@ -545,7 +564,11 @@ pub(crate) fn render(
     cancel: &AtomicBool,
 ) -> Result<Frame, String> {
     cancelled(cancel)?;
-    if !view.yaw.is_finite() || !view.pitch.is_finite() || !view.zoom.is_finite() {
+    let [pan_x, pan_y] = view.pan;
+    if ![view.yaw, view.pitch, view.zoom, pan_x, pan_y]
+        .iter()
+        .all(|v| v.is_finite())
+    {
         return Err(t("nif_camera_finite").into());
     }
     validate_textures(textures)?;
@@ -566,7 +589,11 @@ pub(crate) fn render(
     let right = [cy, sy, 0.0];
     let up = [-sp * sy, sp * cy, cp];
     let front = [cp * sy, -cp * cy, sp];
-    let scale = HEIGHT as f64 * 0.425 * view.zoom.clamp(0.1, 10.0) as f64;
+    let scale = view.scale() as f64;
+    let middle = [
+        WIDTH as f64 * 0.5 + pan_x as f64 * scale,
+        HEIGHT as f64 * 0.5 - pan_y as f64 * scale,
+    ];
     let mut vertices = Vec::with_capacity(scene.meshes.len());
     for mesh in &scene.meshes {
         let mut projected = Vec::with_capacity(mesh.positions.len());
@@ -586,8 +613,8 @@ pub(crate) fn render(
                     };
             projected.push(Vertex {
                 screen: [
-                    (WIDTH as f64 * 0.5 + dot(p, right) * scale) as f32,
-                    (HEIGHT as f64 * 0.5 - dot(p, up) * scale) as f32,
+                    (middle[0] + dot(p, right) * scale) as f32,
+                    (middle[1] - dot(p, up) * scale) as f32,
                     dot(p, front) as f32,
                 ],
                 uv: mesh.uvs.get(i).copied().unwrap_or_default(),
@@ -858,6 +885,29 @@ mod tests {
         assert_eq!((frame.width, frame.height), (640, 420));
         assert_eq!(pixel(&frame, 320, 210), [0, 0, 255, 255]);
         assert_eq!(pixel(&frame, 0, 0), BACKGROUND);
+    }
+
+    #[test]
+    fn panning_moves_the_model_by_frame_pixels_at_any_zoom() {
+        let scene = scene(vec![mesh(0.0, "blue.dds", 1.0)]);
+        let draw = |view| {
+            let textures = textures(&[("blue.dds", [0, 0, 255, 255])]);
+            render(&scene, view, &textures, &AtomicBool::new(false)).unwrap()
+        };
+        for zoom in [0.5, 1.0] {
+            let view = View { zoom, ..top() };
+            let (still, moved) = (draw(view), draw(view.moved(40.0, 25.0)));
+            for (x, y) in [(320, 210), (300, 200), (340, 215)] {
+                assert_eq!(pixel(&moved, x + 40, y + 25), pixel(&still, x, y));
+            }
+        }
+        // Never so far that the model cannot be brought back.
+        assert_eq!(top().moved(1e9, 1e9).pan, [1.5, -1.5]);
+        let bad = View {
+            pan: [f32::NAN, 0.0],
+            ..top()
+        };
+        assert!(render(&scene, bad, &HashMap::new(), &AtomicBool::new(false)).is_err());
     }
 
     #[test]

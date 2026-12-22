@@ -2115,11 +2115,9 @@ pub(crate) fn preview_dialog<'a>(p: &'a Preview) -> Element<'a, Message> {
                         .on_press(Message::PreviewNifView(Default::default())),
                 );
             let image: Element<'a, Message> = match &model.image {
-                Some(Ok(handle)) => container(
-                    iced::widget::image(handle.clone()).content_fit(iced::ContentFit::Contain),
-                )
-                .center(Length::Fill)
-                .into(),
+                Some(Ok(handle)) => container(crate::nif_orbit::orbit(handle.clone(), view))
+                    .center(Length::Fill)
+                    .into(),
                 Some(Err(error)) => container(text(error.clone())).center(Length::Fill).into(),
                 None => container(text(t("preview_loading_textures")))
                     .center(Length::Fill)
@@ -2136,6 +2134,7 @@ pub(crate) fn preview_dialog<'a>(p: &'a Preview) -> Element<'a, Message> {
                     ))
                     .size(sz(10)),
                 )
+                .push(text(t("preview_mouse_hint")).size(sz(10)))
                 .push(image);
             if !model.warnings.is_empty() {
                 body = body.push(

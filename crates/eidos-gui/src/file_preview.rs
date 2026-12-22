@@ -72,6 +72,8 @@ pub(crate) struct Pending {
     path: PathBuf,
     snapshot: Snapshot,
     cancel: Arc<AtomicBool>,
+    /// Only redraws the model already shown, from another angle.
+    view_change: bool,
 }
 
 /// Provenance of decoded bytes, retained when a control reuses cached content.
@@ -274,6 +276,15 @@ pub(crate) fn start_nif(
     if let Some(preview) = &mut app.preview {
         crate::nif_preview::requested_view(preview, view);
     }
+    // One redraw at a time. Cancelling it at each mouse move would leave the image
+    // still until the mouse stops; `complete` asks again for the last view.
+    if app
+        .preview_pending
+        .as_ref()
+        .is_some_and(|p| p.view_change && p.path == path)
+    {
+        return Task::none();
+    }
     start_control(app, path, None, Some(Control::Nif(view)), None)
 }
 
@@ -317,6 +328,7 @@ fn start_control(
         path: path.clone(),
         snapshot,
         cancel: cancel.clone(),
+        view_change: matches!(selection, Some(Control::Nif(_))),
     });
     if selection.is_none() {
         app.preview = Some(unsupported(&path, t("preview_reading")));
@@ -432,18 +444,31 @@ pub(crate) fn pending_cancel(app: &App, id: u64) -> Option<Arc<AtomicBool>> {
         .map(|p| p.cancel.clone())
 }
 
-pub(crate) fn complete(app: &mut App, id: u64, mut preview: Preview) {
+/// Shows a finished preview. The task redraws a model whose view was changed
+/// again in the meantime.
+pub(crate) fn complete(app: &mut App, id: u64, mut preview: Preview) -> Task<Message> {
     let Some(pending) = app.preview_pending.as_ref().filter(|p| p.id == id) else {
-        return;
+        return Task::none();
     };
+    let wanted = app
+        .preview
+        .as_ref()
+        .filter(|_| pending.view_change)
+        .and_then(crate::nif_preview::shown_view);
     let current = is_current(app, id, &preview);
     retain_snapshot(&mut preview, &pending.snapshot);
     app.preview_pending.take();
-    if current {
-        app.preview = Some(preview);
-    } else {
+    if !current {
         app.preview = None;
         app.status = Some(t("preview_discarded").into());
+        return Task::none();
+    }
+    let path = preview.path().to_path_buf();
+    let drawn = crate::nif_preview::shown_view(&preview);
+    app.preview = Some(preview);
+    match wanted {
+        Some(view) if drawn.is_some_and(|drawn| drawn != view) => start_nif(app, path, view),
+        _ => Task::none(),
     }
 }
 

@@ -587,6 +587,81 @@ fn dds_nif_and_archive_controls_are_laid_out_rendered_and_clickable() {
 }
 
 #[test]
+fn the_mouse_turns_moves_and_zooms_a_model() {
+    let _look = crate::test_support::look_lock();
+    let mut model = crate::nif_preview::tests::fixture_model();
+    model.image = Some(Ok(iced::widget::image::Handle::from_rgba(
+        crate::nif_render::WIDTH,
+        crate::nif_render::HEIGHT,
+        vec![0; (crate::nif_render::WIDTH * crate::nif_render::HEIGHT * 4) as usize],
+    )));
+    let start = model.view;
+    let preview = crate::file_preview::Preview::Nif {
+        path: "model.nif".into(),
+        provenance: None,
+        model,
+    };
+    let mut renderer = renderer();
+    // The dialog is centred and the frame fills its lower half.
+    let on = Point::new(SIZE.width / 2.0, SIZE.height / 2.0 + 60.0);
+    let to = |x: f32, y: f32| {
+        Event::Mouse(mouse::Event::CursorMoved {
+            position: Point::new(on.x + x, on.y + y),
+        })
+    };
+    let press = |b| Event::Mouse(mouse::Event::ButtonPressed(b));
+    let release = |b| Event::Mouse(mouse::Event::ButtonReleased(b));
+    let mut views = |events: &[Event], cursor| {
+        let element = container(dialogs::preview_dialog(&preview))
+            .center(Length::Fill)
+            .into();
+        let (_, messages) = frame(element, &mut renderer, Cache::new(), events, cursor, None);
+        messages
+            .into_iter()
+            .map(|m| match m {
+                Message::PreviewNifView(view) => view,
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    let left = mouse::Button::Left;
+
+    // A plain click asks for nothing.
+    assert!(views(&[press(left), release(left)], on).is_empty());
+    // Dragging right and down: the near side follows, and nothing else changes.
+    let turned = views(&[press(left), to(30.0, 0.0), to(60.0, 20.0)], on);
+    let last = *turned.last().unwrap();
+    assert_eq!(turned.len(), 2);
+    assert!(last.yaw < start.yaw && last.pitch > start.pitch, "{last:?}");
+    assert_eq!((last.zoom, last.pan), (start.zoom, start.pan));
+    // The angle counts from the press: a direct move there gives the same view.
+    assert_eq!(views(&[press(left), to(60.0, 20.0)], on), [last]);
+    // It goes on outside the image and stops with the button.
+    let out = views(
+        &[press(left), to(900.0, 0.0), release(left), to(0.0, 0.0)],
+        on,
+    );
+    assert_eq!(out.len(), 1);
+    assert!((-std::f32::consts::PI..=std::f32::consts::PI).contains(&out[0].yaw));
+    // The right button moves the model instead.
+    let moved = views(&[press(mouse::Button::Right), to(50.0, 25.0)], on);
+    assert_eq!((moved[0].yaw, moved[0].pitch), (start.yaw, start.pitch));
+    assert!(moved[0].pan[0] > 0.0 && moved[0].pan[1] < 0.0);
+    // The wheel zooms, step by step and within the slider's range.
+    let wheel = |y| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        })
+    };
+    let zoomed = views(&[wheel(1.0), wheel(1.0)], on);
+    assert!(zoomed[1].zoom > zoomed[0].zoom && zoomed[0].zoom > start.zoom);
+    assert_eq!(views(&[wheel(-99.0)], on)[0].zoom, 0.1);
+    // Pressed or scrolled beside the image, the model stays.
+    let beside = Point::new(5.0, 5.0);
+    assert!(views(&[press(left), wheel(1.0), to(10.0, 0.0)], beside).is_empty());
+}
+
+#[test]
 fn warmed_main_view_construction_and_layout_medians() {
     let _look = crate::test_support::look_lock();
     let (_dir, mut app, _archive) = installers::tests::fixture();
