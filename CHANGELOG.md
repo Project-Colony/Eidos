@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.25.0](https://github.com/Project-Colony/Eidos/compare/v1.24.3...v1.25.0) (2026-12-22)
+
+
+### Features
+
+* **gui:** preview Oblivion, Fallout 3, New Vegas and Fallout 4 meshes ([#165](https://github.com/Project-Colony/Eidos/issues/165)) ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+* **gui:** show the texture of effect shaders in Skyrim NIF previews ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+* **gui:** turn, move and zoom the NIF preview with the mouse ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+
+
+### Fixes
+
+* **archives:** read Oblivion BSAs that set archive flag 0x100 ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+* **gui:** keep a dialog open when a click lands between its buttons ([#166](https://github.com/Project-Colony/Eidos/issues/166)) ([fc12f71](https://github.com/Project-Colony/Eidos/commit/fc12f710f2c24ddb7a6430fdb3964a578bc1dd8b))
+* **gui:** keep the NIF preview moving while a slider is dragged quickly ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+* **gui:** leave hidden objects, refraction surfaces and editor markers out of NIF previews ([bb52bb4](https://github.com/Project-Colony/Eidos/commit/bb52bb463e493ded8aca739a8ec3d924e473e231))
+* **launch:** keep Oblivion's vanilla archives when the INI has no SArchiveList ([#164](https://github.com/Project-Colony/Eidos/issues/164)) ([6add8b7](https://github.com/Project-Colony/Eidos/commit/6add8b7a32e506a3ed3f8a334f4f8c69d4d2244d))
+
 ## [1.24.3](https://github.com/Project-Colony/Eidos/compare/v1.24.2...v1.24.3) (2026-12-20)
 
 
