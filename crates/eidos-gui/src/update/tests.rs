@@ -2118,7 +2118,7 @@ fn cached_dds_selection_rejects_replaced_loose_files_and_archives() {
         };
         let _ = update_inner(&mut app, Message::PreviewFile(path.clone()));
         let id = app.preview_pending.as_ref().unwrap().id;
-        file_preview::complete(&mut app, id, decoded);
+        let _ = file_preview::complete(&mut app, id, decoded);
         let cached = app.preview.clone().unwrap();
         // The cached pixels belong to the old source, even if a new control
         // request starts after its replacement has already finished.
@@ -2135,7 +2135,7 @@ fn cached_dds_selection_rejects_replaced_loose_files_and_archives() {
             }),
         );
         let id = app.preview_pending.as_ref().unwrap().id;
-        file_preview::complete(&mut app, id, cached);
+        let _ = file_preview::complete(&mut app, id, cached);
         assert!(
             app.preview.is_none(),
             "accepted stale DDS pixels; archived={archived}"

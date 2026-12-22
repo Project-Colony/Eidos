@@ -14,7 +14,8 @@ fn bsa_payload(
     let offset = u32_at(&b, rec + 12) as usize;
     b.truncate(offset);
     let mut payload = Vec::new();
-    if prefix {
+    // Oblivion (103) archives may set 0x100 but never carry the name prefix.
+    if prefix && version != 103 {
         payload.extend_from_slice(b"\x0eTextures\\A.txt");
     }
     if compressed {
@@ -733,7 +734,7 @@ fn payload_rejects_nonregular_sources_embedded_path_overruns_and_sink_failures()
     .unwrap();
     assert!(archive_identity(&fifo).is_err());
     assert!(archive_identity(dir.path()).is_err());
-    for version in [103, 104, 105] {
+    for version in [104, 105] {
         let mut b = bsa_payload(version, b"hello world", false, false, true);
         let header = if version == 105 { 60 } else { 52 };
         let record = header + 1 + b[header] as usize;

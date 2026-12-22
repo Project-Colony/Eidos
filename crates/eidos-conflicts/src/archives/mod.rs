@@ -329,7 +329,8 @@ fn bsa<R: Read + Seek>(d: &mut Directory<R>) -> Result<Vec<String>> {
                             Codec::Raw
                         },
                     },
-                    prefixed: flags & 0x100 != 0,
+                    // Oblivion (103) has no embedded names; OpenMW clears 0x100 there too.
+                    prefixed: version != 103 && flags & 0x100 != 0,
                 },
             );
             paths.push(name);

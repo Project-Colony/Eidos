@@ -478,7 +478,7 @@ pub(super) fn handle(app: &mut App, message: Message) -> Task<Message> {
             if let Some(task) = crate::nif_preview::prepare_textures(app, id, &preview) {
                 return task;
             }
-            crate::file_preview::complete(app, id, preview);
+            return crate::file_preview::complete(app, id, preview);
         }
         Message::PreviewNifView(view) => {
             if let Some(preview) = &app.preview {

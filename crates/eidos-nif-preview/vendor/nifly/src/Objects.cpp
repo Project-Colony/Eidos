@@ -278,9 +278,8 @@ void NiSourceTexture::Sync(NiStreamReversible& stream) {
 		if (fileVersion >= NiFileVersion::V10_1_0_0)
 			dataRef.Sync(stream);
 	}
-	else if (useInternal) {
-		if (fileVersion <= NiFileVersion::V10_0_1_3)
-			dataRef.Sync(stream);
+	else if (useInternal && fileVersion <= NiFileVersion::V10_0_1_3) {
+		dataRef.Sync(stream);
 	}
 	else {
 		if (fileVersion > NiFileVersion::V10_0_1_3)

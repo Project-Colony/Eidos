@@ -22,17 +22,21 @@ const MAX_MESHES: usize = 1024;
 const MAX_PIXEL_WORK: usize = 32_000_000;
 const BACKGROUND: [u8; 4] = [24, 27, 34, 255];
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Bounds {
     pub min: [f64; 3],
     pub max: [f64; 3],
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Material {
     pub shader: String,
+    /// Fallout 4 BGSM/BGEM path named by the shader, else empty. The default
+    /// lets a protocol 1 helper reach the version check below.
+    #[serde(default)]
+    pub file: String,
     #[serde(deserialize_with = "limited::<_, _, 16>")]
     pub textures: Vec<String>,
     pub alpha: f32,
@@ -41,7 +45,7 @@ pub(crate) struct Material {
     pub alpha_threshold: u8,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Mesh {
     pub block: u32,
@@ -53,14 +57,46 @@ pub(crate) struct Mesh {
     normals: Vec<[f64; 3]>,
     #[serde(deserialize_with = "limited::<_, _, MAX_VERTICES>")]
     uvs: Vec<[f64; 2]>,
+    /// Per-vertex alpha (Fallout 3 and New Vegas), else empty. The default
+    /// lets a protocol 1 helper reach the version check.
+    #[serde(default, deserialize_with = "limited::<_, _, MAX_VERTICES>")]
+    alphas: Vec<f32>,
     #[serde(deserialize_with = "limited::<_, _, MAX_TRIANGLES>")]
     triangles: Vec<[u32; 3]>,
     pub material: Material,
     #[serde(skip)]
     diffuse_key: Option<String>,
+    #[serde(skip)]
+    material_key: Option<String>,
+    #[serde(skip)]
+    palette: Option<(String, f32)>,
+}
+impl Mesh {
+    /// Normalized slot 0 path, set by `parse` when the path is usable.
+    pub(crate) fn diffuse_key(&self) -> Option<&str> {
+        self.diffuse_key.as_deref()
+    }
+    /// Replaces the slot 0 key with a material file's diffuse texture.
+    pub(crate) fn set_diffuse_key(&mut self, key: String) {
+        self.diffuse_key = Some(key);
+    }
+    /// Normalized `materials/...` key of `material.file`, set by `parse`.
+    pub(crate) fn material_key(&self) -> Option<&str> {
+        self.material_key.as_deref()
+    }
+    /// Normalized gradient key and palette scale of a Fallout 4 BGSM with
+    /// GrayscaleToPaletteColor, set from the material file.
+    pub(crate) fn palette(&self) -> Option<(&str, f32)> {
+        self.palette
+            .as_ref()
+            .map(|(key, scale)| (key.as_str(), *scale))
+    }
+    pub(crate) fn set_palette(&mut self, key: String, scale: f32) {
+        self.palette = Some((key, scale));
+    }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Scene {
     version: u32,
@@ -79,7 +115,25 @@ pub(crate) struct View {
     pub yaw: f32,
     pub pitch: f32,
     pub zoom: f32,
+    /// Offset of the model right and up, in bounding radii.
+    pub pan: [f32; 2],
     pub wireframe: bool,
+}
+impl View {
+    /// Frame pixels per bounding radius.
+    fn scale(self) -> f32 {
+        HEIGHT as f32 * 0.425 * self.zoom.clamp(0.1, 10.0)
+    }
+    /// Moves the model by that many frame pixels, right and down.
+    pub(crate) fn moved(self, right: f32, down: f32) -> Self {
+        let scale = self.scale();
+        let [x, y] = self.pan;
+        Self {
+            // Far enough to bring any edge to the middle, not to lose the model.
+            pan: [x + right / scale, y - down / scale].map(|v| v.clamp(-1.5, 1.5)),
+            ..self
+        }
+    }
 }
 impl Default for View {
     fn default() -> Self {
@@ -87,6 +141,7 @@ impl Default for View {
             yaw: 0.5,
             pitch: 0.45,
             zoom: 1.0,
+            pan: [0.0; 2],
             wireframe: false,
         }
     }
@@ -147,6 +202,7 @@ fn meshes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Mesh>, D::Er
                 if mesh.positions.is_empty()
                     || mesh.normals.len() != mesh.positions.len()
                     || (!mesh.uvs.is_empty() && mesh.uvs.len() != mesh.positions.len())
+                    || (!mesh.alphas.is_empty() && mesh.alphas.len() != mesh.positions.len())
                 {
                     return Err(de::Error::custom(t("nif_inconsistent_counts")));
                 }
@@ -164,27 +220,54 @@ fn meshes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Mesh>, D::Er
 }
 
 pub(crate) fn normalize_texture_path(path: &str) -> Result<String, String> {
-    if path.is_empty()
-        || path.len() > 4096
-        || path.chars().any(char::is_control)
-        || path.contains(':')
-    {
+    normalize_data_path(path, "textures")
+}
+
+/// Archive map key of a file under `Data/<root>`, rooted the way OpenMW,
+/// BodySlide and fo76utils do it: a path naming a `root` folder is cut to it
+/// (`Data\Textures\a.dds`, absolute exporter paths), any other relative path
+/// gets `root/` in front. The key is only looked up in the archive map; the
+/// file that opens is the provider's own path, so a cut absolute path reads
+/// nothing outside Data.
+pub(crate) fn normalize_data_path(path: &str, root: &str) -> Result<String, String> {
+    if path.is_empty() || path.len() > 4096 || path.chars().any(char::is_control) {
         return Err(t("nif_bad_texture_path").into());
     }
-    let path = path.replace('\\', "/");
-    if path.starts_with('/') || path.split('/').any(|p| p == "..") {
-        return Err(t("nif_texture_path_relative").into());
-    }
-    let normalized = path
+    let path = path.replace('\\', "/").to_ascii_lowercase();
+    let mut parts: Vec<&str> = path
         .split('/')
         .filter(|p| !p.is_empty() && *p != ".")
-        .collect::<Vec<_>>()
-        .join("/")
-        .to_ascii_lowercase();
-    if normalized.is_empty() {
+        .collect();
+    match parts.iter().position(|p| *p == root) {
+        Some(first) => drop(parts.drain(..first)),
+        // Tested on the full string: dropping empty parts hides the slash.
+        None if path.starts_with('/') => return Err(t("nif_texture_path_relative").into()),
+        None => parts.insert(0, root),
+    }
+    if parts.contains(&"..") {
+        return Err(t("nif_texture_path_relative").into());
+    }
+    if parts.iter().any(|p| p.contains(':')) {
+        return Err(t("nif_bad_texture_path").into());
+    }
+    if parts.len() < 2 {
         return Err(t("nif_empty_texture_path").into());
     }
-    Ok(normalized)
+    let mut key = parts.join("/");
+    // Engines load the .dds of a .tga or .bmp name, and only DDS is decoded here.
+    if root == "textures" {
+        if let Some(dot) = key
+            .rfind('.')
+            .filter(|&dot| dot > key.rfind('/').unwrap_or(0))
+        {
+            key.replace_range(dot.., ".dds");
+        }
+    }
+    // Keeps the result idempotent: the root and the extension can add bytes.
+    if key.len() > 4096 {
+        return Err(t("nif_bad_texture_path").into());
+    }
+    Ok(key)
 }
 
 fn finite(values: &[f64]) -> bool {
@@ -200,11 +283,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
     }
     let mut scene: Scene =
         serde_json::from_slice(bytes).map_err(|e| tf("nif_bad_json", &[("error", &e)]))?;
-    if scene.version != 1
-        || scene.nif_version != "20.2.0.7"
-        || scene.user_version != 12
-        || ![83, 100].contains(&scene.stream_version)
-    {
+    if scene.version != 2 {
+        return Err(t("nif_helper_mismatch").into());
+    }
+    // Oblivion, Fallout 3 and New Vegas, Skyrim LE and SE, Fallout 4.
+    if !matches!(
+        (
+            scene.nif_version.as_str(),
+            scene.user_version,
+            scene.stream_version
+        ),
+        ("20.0.0.4", 10 | 11, 11)
+            | ("20.0.0.5", 11, 11)
+            | ("20.2.0.7", 11, 14..=34)
+            | ("20.2.0.7", 12, 83 | 100 | 130)
+    ) {
         return Err(t("nif_unsupported_version").into());
     }
     if scene.warnings.iter().any(|s| s.len() > 4096) {
@@ -222,19 +315,32 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
             || mesh.name.len() > 4096
             || mesh.block_type.len() > 128
             || mesh.material.shader.len() > 128
-            || !["NiTriShape", "BSTriShape"].contains(&mesh.block_type.as_str())
+            // Same shape types as the helper's supported set (eidos-nif-preview/main.cpp).
+            || ![
+                "NiTriShape",
+                "NiTriStrips",
+                "BSTriShape",
+                "BSSegmentedTriShape",
+                "BSSubIndexTriShape",
+                "BSMeshLODTriShape",
+            ]
+            .contains(&mesh.block_type.as_str())
         {
             return Err(t("nif_unsupported_block").into());
         }
         if mesh.positions.is_empty()
             || mesh.normals.len() != mesh.positions.len()
             || (!mesh.uvs.is_empty() && mesh.uvs.len() != mesh.positions.len())
+            || (!mesh.alphas.is_empty() && mesh.alphas.len() != mesh.positions.len())
         {
             return Err(t("nif_inconsistent_counts").into());
         }
         if !mesh.material.alpha.is_finite()
-            || !(0.0..=1.0).contains(&mesh.material.alpha)
+            || mesh.alphas.iter().any(|a| !(0.0..=1.0).contains(a))
+            // nif.xml: lighting shader alpha 0..128; pixels clamp the product.
+            || !(0.0..=128.0).contains(&mesh.material.alpha)
             || mesh.material.textures.iter().any(|s| s.len() > 4096)
+            || mesh.material.file.len() > 4096
         {
             return Err(t("nif_bad_material").into());
         }
@@ -278,13 +384,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Scene, String> {
                     .push(tf("nif_block_no_uvs", &[("block", &mesh.block)]));
             }
         }
+        if !mesh.material.file.is_empty() {
+            match normalize_data_path(&mesh.material.file, "materials") {
+                Ok(key) => mesh.material_key = Some(key),
+                Err(_) => scene
+                    .warnings
+                    .push(tf("nif_block_material_omitted", &[("block", &mesh.block)])),
+            }
+        }
         let flags = mesh.material.alpha_flags;
         if mesh.material.alpha < 1.0 && flags & 1 == 0 {
             scene
                 .warnings
                 .push(tf("nif_block_opacity", &[("block", &mesh.block)]));
         }
-        if flags & 1 != 0 && ((flags >> 1) & 15 != 6 || (flags >> 5) & 15 != 7) {
+        if flags & 1 != 0 && blend_function(flags).is_none() {
             scene
                 .warnings
                 .push(tf("nif_block_blend", &[("block", &mesh.block)]));
@@ -316,6 +430,7 @@ struct Vertex {
     screen: [f32; 3],
     uv: [f64; 2],
     light: f32,
+    alpha: f32,
 }
 struct Triangle {
     mesh: usize,
@@ -344,6 +459,22 @@ fn top_left(a: [f32; 3], b: [f32; 3]) -> bool {
 }
 fn blends(material: &Material) -> bool {
     material.alpha_flags & 1 != 0 || material.alpha < 1.0
+}
+fn alpha_blend(source: f32, alpha: f32, dest: f32) -> f32 {
+    source * alpha + dest * (1.0 - alpha)
+}
+// Source and destination factors of NiAlphaProperty flags, by nif.xml
+// AlphaFunction code (ONE 0, ZERO 1, SRC_COLOR 2, DEST_COLOR 4, SRC_ALPHA 6,
+// INV_SRC_ALPHA 7). Other pairs fall back to alpha_blend with nif_block_blend.
+pub(crate) fn blend_function(flags: u16) -> Option<fn(f32, f32, f32) -> f32> {
+    let function: fn(f32, f32, f32) -> f32 = match ((flags >> 1) & 15, (flags >> 5) & 15) {
+        (6, 7) => alpha_blend,
+        (6, 0) => |source, alpha, dest| dest + source * alpha,
+        (0, 0) => |source, _, dest| dest + source,
+        (1, 2) | (4, 1) => |source, _, dest| dest * source / 255.0,
+        _ => return None,
+    };
+    Some(function)
 }
 
 // NiAlphaProperty bit layout/test enums: niftools/nifxml AlphaFlags/TestFunction.
@@ -407,6 +538,25 @@ fn sample(texture: &Texture, uv: [f64; 2]) -> [u8; 4] {
     ]
 }
 
+/// Greyscale-to-palette colour (Fallout 4 BGSM, as NifSkope's fo4_default.frag):
+/// the texel's green picks the gradient column, the palette scale its row. Both
+/// clamp to the edge, where `sample` would wrap scale 1.0 to row 0. The texel
+/// alpha is kept, so the alpha test and blending do not change.
+// shortcut: vertex colour R row offset (NifSkope: scale - (1 - R)) is not in the
+// protocol, taken as 1; 607 shapes in 416 files have mean R < 0.9.
+fn palette_color(gradient: &Texture, scale: f32, texel: [u8; 4]) -> [u8; 4] {
+    let at = |t: f32, n: u32| ((t.clamp(0.0, 1.0) * n as f32) as usize).min(n as usize - 1);
+    let i = (at(scale, gradient.height) * gradient.width as usize
+        + at(texel[1] as f32 / 255.0, gradient.width))
+        * 4;
+    [
+        gradient.rgba[i],
+        gradient.rgba[i + 1],
+        gradient.rgba[i + 2],
+        texel[3],
+    ]
+}
+
 pub(crate) fn render(
     scene: &Scene,
     view: View,
@@ -414,7 +564,11 @@ pub(crate) fn render(
     cancel: &AtomicBool,
 ) -> Result<Frame, String> {
     cancelled(cancel)?;
-    if !view.yaw.is_finite() || !view.pitch.is_finite() || !view.zoom.is_finite() {
+    let [pan_x, pan_y] = view.pan;
+    if ![view.yaw, view.pitch, view.zoom, pan_x, pan_y]
+        .iter()
+        .all(|v| v.is_finite())
+    {
         return Err(t("nif_camera_finite").into());
     }
     validate_textures(textures)?;
@@ -435,7 +589,11 @@ pub(crate) fn render(
     let right = [cy, sy, 0.0];
     let up = [-sp * sy, sp * cy, cp];
     let front = [cp * sy, -cp * cy, sp];
-    let scale = HEIGHT as f64 * 0.425 * view.zoom.clamp(0.1, 10.0) as f64;
+    let scale = view.scale() as f64;
+    let middle = [
+        WIDTH as f64 * 0.5 + pan_x as f64 * scale,
+        HEIGHT as f64 * 0.5 - pan_y as f64 * scale,
+    ];
     let mut vertices = Vec::with_capacity(scene.meshes.len());
     for mesh in &scene.meshes {
         let mut projected = Vec::with_capacity(mesh.positions.len());
@@ -455,12 +613,13 @@ pub(crate) fn render(
                     };
             projected.push(Vertex {
                 screen: [
-                    (WIDTH as f64 * 0.5 + dot(p, right) * scale) as f32,
-                    (HEIGHT as f64 * 0.5 - dot(p, up) * scale) as f32,
+                    (middle[0] + dot(p, right) * scale) as f32,
+                    (middle[1] - dot(p, up) * scale) as f32,
                     dot(p, front) as f32,
                 ],
                 uv: mesh.uvs.get(i).copied().unwrap_or_default(),
                 light: light as f32,
+                alpha: mesh.alphas.get(i).copied().unwrap_or(1.0),
             });
         }
         vertices.push(projected);
@@ -549,11 +708,19 @@ pub(crate) fn render(
         let mesh = &scene.meshes[triangle.mesh];
         let material = &mesh.material;
         let translucent = blends(material);
+        // Wireframe lines keep alpha blending so a multiply card does not hide them.
+        let composite = blend_function(material.alpha_flags)
+            .filter(|_| material.alpha_flags & 1 != 0 && !view.wireframe)
+            .unwrap_or(alpha_blend);
         let texture = mesh
             .diffuse_key
             .as_ref()
             .and_then(|k| textures.get(k))
             .filter(|_| !mesh.uvs.is_empty());
+        let palette = mesh
+            .palette
+            .as_ref()
+            .and_then(|(key, scale)| Some((textures.get(key)?, *scale)));
         let v = triangle
             .indices
             .map(|i| vertices[triangle.mesh][i as usize]);
@@ -590,8 +757,15 @@ pub(crate) fn render(
                     continue;
                 }
                 let uv = std::array::from_fn(|axis| (0..3).map(|i| w[i] * v[i].uv[axis]).sum());
-                let color = texture.map_or([160, 168, 180, 255], |texture| sample(texture, uv));
-                let alpha = (color[3] as f32 / 255.0 * material.alpha).clamp(0.0, 1.0);
+                let color = texture.map_or([160, 168, 180, 255], |texture| {
+                    let texel = sample(texture, uv);
+                    palette.map_or(texel, |(gradient, scale)| {
+                        palette_color(gradient, scale, texel)
+                    })
+                });
+                let vertex_alpha = (0..3).map(|i| w[i] * v[i].alpha as f64).sum::<f64>() as f32;
+                let alpha =
+                    (color[3] as f32 / 255.0 * material.alpha * vertex_alpha).clamp(0.0, 1.0);
                 if !alpha_passes(material, (alpha * 255.0).round() as u8)
                     || (translucent && alpha == 0.0)
                 {
@@ -620,7 +794,7 @@ pub(crate) fn render(
                     };
                     let dest = &mut frame.rgba[index * 4 + channel];
                     *dest = (if translucent {
-                        source * alpha + *dest as f32 * (1.0 - alpha)
+                        composite(source, alpha, *dest as f32)
                     } else {
                         source
                     })
@@ -646,7 +820,7 @@ mod tests {
         json!({"block": 4, "name":"Triangle", "block_type":"NiTriShape",
             "positions":[[-1.0,-1.0,z],[1.0,-1.0,z],[0.0,1.0,z]],
             "normals":[[0,0,1],[0,0,1],[0,0,1]], "uvs":[[0,0],[0,0],[0,0]], "triangles":[[0,1,2]],
-            "material":{"shader":"BSLightingShaderProperty", "textures":[texture], "alpha":alpha,
+            "material":{"shader":"BSLightingShaderProperty", "file":"", "textures":[texture], "alpha":alpha,
             "double_sided":false, "alpha_flags":if alpha < 1.0 {237} else {0}, "alpha_threshold":127}})
     }
     fn source(mut meshes: Vec<Value>) -> Value {
@@ -664,7 +838,7 @@ mod tests {
                 }
             }
         }
-        json!({"version":1,"nif_version":"20.2.0.7","user_version":12,"stream_version":83,
+        json!({"version":2,"nif_version":"20.2.0.7","user_version":12,"stream_version":83,
             "bounds": if meshes.is_empty() { Value::Null } else { json!({"min":min,"max":max}) }, "meshes":meshes,"warnings":[]})
     }
     fn scene(meshes: Vec<Value>) -> Scene {
@@ -682,7 +856,7 @@ mod tests {
             .iter()
             .map(|(key, rgba)| {
                 (
-                    key.to_string(),
+                    normalize_texture_path(key).unwrap(),
                     Texture {
                         width: 1,
                         height: 1,
@@ -714,32 +888,115 @@ mod tests {
     }
 
     #[test]
+    fn panning_moves_the_model_by_frame_pixels_at_any_zoom() {
+        let scene = scene(vec![mesh(0.0, "blue.dds", 1.0)]);
+        let draw = |view| {
+            let textures = textures(&[("blue.dds", [0, 0, 255, 255])]);
+            render(&scene, view, &textures, &AtomicBool::new(false)).unwrap()
+        };
+        for zoom in [0.5, 1.0] {
+            let view = View { zoom, ..top() };
+            let (still, moved) = (draw(view), draw(view.moved(40.0, 25.0)));
+            for (x, y) in [(320, 210), (300, 200), (340, 215)] {
+                assert_eq!(pixel(&moved, x + 40, y + 25), pixel(&still, x, y));
+            }
+        }
+        // Never so far that the model cannot be brought back.
+        assert_eq!(top().moved(1e9, 1e9).pan, [1.5, -1.5]);
+        let bad = View {
+            pan: [f32::NAN, 0.0],
+            ..top()
+        };
+        assert!(render(&scene, bad, &HashMap::new(), &AtomicBool::new(false)).is_err());
+    }
+
+    #[test]
     fn malformed_indices_bounds_and_versions_are_rejected() {
         let input = source(vec![mesh(0.0, "", 1.0)]);
+        for (nif, user, stream) in [
+            ("20.0.0.4", 10, 11),
+            ("20.0.0.4", 11, 11),
+            ("20.0.0.5", 11, 11),
+            ("20.2.0.7", 11, 14),
+            ("20.2.0.7", 11, 34),
+            ("20.2.0.7", 12, 83),
+            ("20.2.0.7", 12, 100),
+            ("20.2.0.7", 12, 130),
+        ] {
+            let mut good = input.clone();
+            good["nif_version"] = json!(nif);
+            good["user_version"] = json!(user);
+            good["stream_version"] = json!(stream);
+            assert!(parse(&serde_json::to_vec(&good).unwrap()).is_ok());
+        }
         for (field, value) in [
-            ("version", json!(2)),
-            ("stream_version", json!(130)),
+            ("version", json!(3)),
+            ("nif_version", json!("4.0.0.2")),
+            ("user_version", json!(13)),
+            ("stream_version", json!(131)),
             ("bounds", json!({"min":[0,0,0],"max":[1,1,1]})),
         ] {
             let mut bad = input.clone();
             bad[field] = value;
             assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
         }
+        // A protocol 1 helper has no material file and no alphas; it must get
+        // the mismatch message instead of a JSON error.
+        let mut old = input.clone();
+        old["version"] = json!(1);
+        old["meshes"][0]["material"]
+            .as_object_mut()
+            .unwrap()
+            .remove("file");
+        assert_eq!(
+            parse(&serde_json::to_vec(&old).unwrap()).unwrap_err(),
+            t("nif_helper_mismatch")
+        );
+        let mut long = input.clone();
+        long["meshes"][0]["material"]["file"] = json!("m".repeat(4097));
+        assert!(parse(&serde_json::to_vec(&long).unwrap()).is_err());
+        // A material path that cannot be keyed is a warning, not a failure.
+        let mut drive = input.clone();
+        drive["meshes"][0]["material"]["file"] = json!("C:\\Armor\\a.bgsm");
+        let scene = parse(&serde_json::to_vec(&drive).unwrap()).unwrap();
+        assert_eq!(scene.meshes[0].material_key(), None);
+        assert!(scene
+            .warnings
+            .contains(&tf("nif_block_material_omitted", &[("block", &0)])));
         let mut bad = input;
         bad["meshes"][0]["triangles"] = json!([[0, 1, 9]]);
         assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
 
     #[test]
-    fn native_le_and_sse_fixtures_preserve_world_geometry_and_texture_slots() {
-        for (json, kind) in [
+    fn native_fixtures_preserve_world_geometry_and_texture_slots() {
+        // Every game names the diffuse texture in slot 0; Oblivion has no
+        // normal map slot.
+        for (json, kind, normal_slot) in [
             (
                 include_bytes!("../tests/fixtures/nif_render_le.json").as_slice(),
                 "NiTriShape",
+                true,
             ),
             (
                 include_bytes!("../tests/fixtures/nif_render_sse.json").as_slice(),
                 "BSTriShape",
+                true,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_fo3.json").as_slice(),
+                "NiTriShape",
+                true,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_fo4.json").as_slice(),
+                "BSSubIndexTriShape",
+                true,
+            ),
+            (
+                include_bytes!("../tests/fixtures/nif_render_ob.json").as_slice(),
+                "NiTriShape",
+                false,
             ),
         ] {
             let scene = parse(json).unwrap();
@@ -751,10 +1008,19 @@ mod tests {
                 [[10.0, 22.0, 30.0], [10.0, 24.0, 30.0], [8.0, 22.0, 30.0]]
             );
             assert_eq!(mesh.triangles, [[0, 1, 2]]);
-            assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
+            assert!(mesh.alphas.is_empty());
+            assert_eq!(mesh.material.textures.len() > 1, normal_slot);
+            if normal_slot {
+                assert_eq!(mesh.material.textures[1], "textures\\synthetic\\normal.dds");
+            }
             assert_eq!(
                 mesh.diffuse_key.as_deref(),
                 Some("textures/synthetic/diffuse.dds")
+            );
+            // Only Fallout 4 names a BGSM; the helper leaves `file` empty elsewhere.
+            assert_eq!(
+                mesh.material_key(),
+                (kind == "BSSubIndexTriShape").then_some("materials/synthetic/triangle.bgsm")
             );
             let frame = render(&scene, top(), &HashMap::new(), &AtomicBool::new(false)).unwrap();
             assert!(frame
@@ -830,7 +1096,7 @@ mod tests {
         let mut triangle = mesh(0.0, "tiles", 1.0);
         triangle["uvs"] = json!([[-0.25, 1.25], [-0.25, 1.25], [-0.25, 1.25]]);
         let tiles = HashMap::from([(
-            "tiles".into(),
+            "textures/tiles".into(),
             Texture {
                 width: 2,
                 height: 2,
@@ -884,6 +1150,201 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pixel(&frame, 320, 209), [92, 98, 107, 255]);
+    }
+
+    #[test]
+    fn vertex_alpha_scales_blended_pixels_and_is_validated() {
+        // Untextured and blended, like a Fallout 3 shadow card.
+        let card = |alphas: Option<Value>, alpha: f32| {
+            let mut card = mesh(0.0, "", alpha);
+            card["material"]["alpha_flags"] = json!(237);
+            if let Some(alphas) = alphas {
+                card["alphas"] = alphas;
+            }
+            card
+        };
+        let draw = |mesh: Value| {
+            render(
+                &scene(vec![mesh]),
+                top(),
+                &HashMap::new(),
+                &AtomicBool::new(false),
+            )
+            .unwrap()
+        };
+        let plain = draw(card(None, 1.0));
+        assert_eq!(pixel(&plain, 320, 210), [160, 168, 180, 255]);
+        assert_eq!(draw(card(Some(json!([1, 1, 1])), 1.0)).rgba, plain.rgba);
+        assert_eq!(
+            pixel(&draw(card(Some(json!([0, 0, 0])), 1.0)), 320, 210),
+            BACKGROUND
+        );
+        // Vertex alpha 0.5 blends like material alpha 0.5.
+        assert_eq!(
+            draw(card(Some(json!([0.5, 0.5, 0.5])), 1.0)).rgba,
+            draw(card(None, 0.5)).rgba
+        );
+        let reject = |alphas: Value| {
+            parse(&serde_json::to_vec(&source(vec![card(Some(alphas), 1.0)])).unwrap()).unwrap_err()
+        };
+        assert!(reject(json!([1, 1])).contains(t("nif_inconsistent_counts")));
+        assert_eq!(reject(json!([1, 1.5, 1])), t("nif_bad_material"));
+        assert_eq!(reject(json!([1, -0.5, 1])), t("nif_bad_material"));
+        // A protocol 1 helper prints no alphas and gets the mismatch message.
+        let mut old = source(vec![card(None, 1.0)]);
+        old["version"] = json!(1);
+        assert_eq!(
+            parse(&serde_json::to_vec(&old).unwrap()).unwrap_err(),
+            t("nif_helper_mismatch")
+        );
+    }
+
+    #[test]
+    fn material_alpha_above_one_scales_texture_alpha_before_the_clamp() {
+        let draw = |alpha: f32| {
+            let mut card = mesh(0.0, "decal", alpha);
+            card["material"]["alpha_flags"] = json!(237);
+            let maps = textures(&[("decal", [200, 100, 50, 64])]);
+            let frame = render(&scene(vec![card]), top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        // 64 / 255 * 3.5 = 0.878: source * 0.878 + BACKGROUND * 0.122.
+        assert_eq!(draw(3.5), [179, 91, 48, 255]);
+        assert_ne!(draw(1.0), draw(3.5));
+        // The product is clamped to 1, so 128 draws the texel opaque.
+        assert_eq!(draw(128.0), [200, 100, 50, 255]);
+    }
+
+    #[test]
+    fn palette_gradient_colors_the_texel_by_its_green_and_the_scale() {
+        // Columns follow the texel's green, rows the scale. The gradient is 2
+        // wide and 3 tall so a width/height swap reads another texel: row 0
+        // blue, green; row 1 yellow, cyan; row 2 black, red.
+        let draw = |texel: [u8; 4], flags: u16, scale: Option<f32>, gradient: bool| {
+            let mut card = mesh(0.0, "remap", 1.0);
+            card["material"]["alpha_flags"] = json!(flags);
+            let mut scene = scene(vec![card]);
+            if let Some(scale) = scale {
+                scene.meshes[0].set_palette("textures/grad.dds".into(), scale);
+            }
+            let mut maps = textures(&[("remap", texel)]);
+            if gradient {
+                let rgba = [
+                    [0, 0, 255, 255],
+                    [0, 255, 0, 255],
+                    [255, 255, 0, 255],
+                    [0, 255, 255, 255],
+                    [0, 0, 0, 255],
+                    [255, 0, 0, 255],
+                ];
+                maps.insert(
+                    "textures/grad.dds".into(),
+                    Texture {
+                        width: 2,
+                        height: 3,
+                        rgba: rgba.concat(),
+                    },
+                );
+            }
+            let frame = render(&scene, top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        let remap = [200, 255, 40, 255];
+        // Scale 1.0 reads the last row; wrapping would read row 0 (green).
+        assert_eq!(draw(remap, 0, Some(1.0), true), [255, 0, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(1.5), true), [255, 0, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(0.25), true), [0, 255, 0, 255]);
+        assert_eq!(draw(remap, 0, Some(0.5), true), [0, 255, 255, 255]);
+        assert_eq!(
+            draw([200, 0, 40, 255], 0, Some(0.5), true),
+            [255, 255, 0, 255]
+        );
+        assert_eq!(draw(remap, 0, Some(-1.0), true), [0, 255, 0, 255]);
+        assert_eq!(draw([200, 0, 40, 255], 0, Some(1.0), true), [0, 0, 0, 255]);
+        // Green 127 / 255 falls in column 0, 128 / 255 in column 1.
+        assert_eq!(draw([0, 127, 0, 255], 0, Some(0.0), true), [0, 0, 255, 255]);
+        assert_eq!(draw([0, 128, 0, 255], 0, Some(0.0), true), [0, 255, 0, 255]);
+        // The texel alpha still decides the test (greater than 127).
+        let test = 0x200 | 4 << 10;
+        assert_eq!(draw([200, 255, 40, 0], test, Some(1.0), true), BACKGROUND);
+        assert_eq!(
+            draw([200, 255, 40, 200], test, Some(1.0), true),
+            [255, 0, 0, 255]
+        );
+        // A missing gradient or no palette keeps the remap colour.
+        assert_eq!(draw(remap, 0, Some(1.0), false), remap);
+        assert_eq!(draw(remap, 0, None, true), remap);
+    }
+
+    #[test]
+    fn additive_and_multiply_blend_factors_composite_like_the_engine() {
+        let maps = textures(&[
+            ("white", [255, 255, 255, 255]),
+            ("black", [0, 0, 0, 255]),
+            ("half", [255, 255, 255, 128]),
+            ("grey", [100, 100, 100, 128]),
+            ("tint", [128, 64, 255, 128]),
+        ]);
+        let card = |z: f64, texture: &str, flags: u16| {
+            let mut card = mesh(z, texture, 1.0);
+            card["material"]["alpha_flags"] = json!(flags);
+            card
+        };
+        let draw = |meshes: Vec<Value>| {
+            let frame = render(&scene(meshes), top(), &maps, &AtomicBool::new(false)).unwrap();
+            pixel(&frame, 320, 210)
+        };
+        // SRC_ALPHA/ONE (4109 on vanilla glows) adds source times alpha.
+        assert_eq!(draw(vec![card(0.0, "black", 4109)]), BACKGROUND);
+        assert_eq!(draw(vec![card(0.0, "half", 4109)]), [152, 155, 162, 255]);
+        // ONE/ONE adds the source whatever its alpha.
+        assert_eq!(draw(vec![card(0.0, "grey", 1)]), [124, 127, 134, 255]);
+        // ZERO/SRC_COLOR and DEST_COLOR/ZERO multiply what lies behind by the
+        // source color; alpha plays no part.
+        for flags in [67, 41] {
+            assert_eq!(
+                draw(vec![card(-0.4, "white", 0), card(0.4, "tint", flags)]),
+                [128, 64, 255, 255]
+            );
+            // Untextured: the background times [160,168,180]/255.
+            assert_eq!(draw(vec![card(0.0, "", flags)]), [15, 18, 24, 255]);
+        }
+        // Wireframe lines of a multiply card stay alpha blended, so visible.
+        let wire = |flags: u16| {
+            let view = View {
+                wireframe: true,
+                ..top()
+            };
+            let scene = scene(vec![card(0.0, "tint", flags)]);
+            render(&scene, view, &maps, &AtomicBool::new(false))
+                .unwrap()
+                .rgba
+        };
+        assert_eq!(wire(67), wire(237));
+        // Factors without the blend bit are ignored: material alpha 0.5 blends.
+        let faded = |flags: u16| {
+            let mut card = mesh(0.0, "white", 0.5);
+            card["material"]["alpha_flags"] = json!(flags);
+            draw(vec![card])
+        };
+        assert_eq!(faded(12), faded(0));
+        // Only factor pairs drawn approximately are reported.
+        let warned = |flags: u16| {
+            scene(vec![card(0.0, "", flags)])
+                .warnings
+                .contains(&tf("nif_block_blend", &[("block", &0)]))
+        };
+        for flags in [237, 4109, 1, 67, 41, 0, 512] {
+            assert!(!warned(flags), "{flags}");
+        }
+        // SRC_COLOR/ONE and SRC_ALPHA/DEST_ALPHA keep alpha blending.
+        for flags in [5, 269] {
+            assert!(warned(flags), "{flags}");
+            assert_eq!(
+                draw(vec![card(0.0, "half", flags)]),
+                draw(vec![card(0.0, "half", 237)])
+            );
+        }
     }
 
     #[test]
@@ -997,21 +1458,81 @@ mod tests {
             bad["meshes"][0][field] = value;
             assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
         }
-        let mut bad = input.clone();
-        bad["meshes"][0]["material"]["alpha"] = json!(-0.1);
-        assert!(parse(&serde_json::to_vec(&bad).unwrap()).is_err());
+        // nif.xml allows lighting shader alpha up to 128.
+        for (alpha, accepted) in [(-0.1, false), (3.5, true), (128.0, true), (128.5, false)] {
+            let mut material = input.clone();
+            material["meshes"][0]["material"]["alpha"] = json!(alpha);
+            assert_eq!(
+                parse(&serde_json::to_vec(&material).unwrap()).is_ok(),
+                accepted,
+                "{alpha}"
+            );
+        }
         let mut bad = input;
         bad["meshes"][0]["material"]["textures"] = json!(["../outside.dds"]);
         let scene = parse(&serde_json::to_vec(&bad).unwrap()).unwrap();
         assert!(scene.meshes[0].diffuse_key.is_none());
         assert!(scene.warnings.iter().any(|s| s.contains("omitted")));
-        assert_eq!(
-            normalize_texture_path("Textures\\A/./B.DDS").unwrap(),
-            "textures/a/b.dds"
-        );
-        for path in ["/a.dds", "C:\\a.dds", "..\\a.dds", "a\n.dds", ""] {
-            assert!(normalize_texture_path(path).is_err());
+        let long = "a".repeat(4096 - "textures/".len());
+        for (path, root, key) in [
+            ("Textures\\A/./B.DDS", "textures", "textures/a/b.dds"),
+            (
+                "synthetic\\diffuse.dds",
+                "textures",
+                "textures/synthetic/diffuse.dds",
+            ),
+            ("Data\\Textures\\a.dds", "textures", "textures/a.dds"),
+            (
+                "C:\\Games\\Oblivion\\Data\\Textures\\A.dds",
+                "textures",
+                "textures/a.dds",
+            ),
+            ("\\textures\\a.dds", "textures", "textures/a.dds"),
+            ("..\\Textures\\a.dds", "textures", "textures/a.dds"),
+            (
+                "textures/x/textures/a.dds",
+                "textures",
+                "textures/x/textures/a.dds",
+            ),
+            (
+                "Clutter\\Bucket.TGA",
+                "textures",
+                "textures/clutter/bucket.dds",
+            ),
+            ("a.bmp", "textures", "textures/a.dds"),
+            ("dir.v2/a", "textures", "textures/dir.v2/a"),
+            (&long, "textures", &format!("textures/{long}")),
+            (
+                "Materials\\Armor\\A.BGSM",
+                "materials",
+                "materials/armor/a.bgsm",
+            ),
+            ("armor\\a.bgsm", "materials", "materials/armor/a.bgsm"),
+            (
+                "D:\\Data\\Materials\\a.bgem",
+                "materials",
+                "materials/a.bgem",
+            ),
+            ("a.TGA", "materials", "materials/a.tga"),
+        ] {
+            assert_eq!(normalize_data_path(path, root).unwrap(), key, "{path}");
+            assert_eq!(normalize_data_path(key, root).unwrap(), key, "{key}");
         }
+        for path in [
+            "/a.dds",
+            "C:\\a.dds",
+            "..\\a.dds",
+            "a\n.dds",
+            "",
+            "textures/../a.dds",
+            "Data\\Textures\\",
+            ".",
+            "/",
+            &format!("{long}a"),
+        ] {
+            assert!(normalize_texture_path(path).is_err(), "{path:?}");
+        }
+        assert!(normalize_data_path("/a.bgsm", "materials").is_err());
         assert!(parse(&vec![b' '; MAX_JSON + 1])
             .unwrap_err()
             .contains("64 MiB"));
@@ -1040,29 +1561,38 @@ mod tests {
                 .unwrap_err()
                 .contains("cancelled")
         );
-        for texture in [
-            Texture {
-                width: 4097,
-                height: 1,
-                rgba: vec![],
-            },
-            Texture {
-                width: 1,
-                height: 1,
-                rgba: vec![0; 3],
-            },
+        for (texture, error) in [
+            (
+                Texture {
+                    width: 4097,
+                    height: 1,
+                    rgba: vec![],
+                },
+                "nif_texture_dimensions",
+            ),
+            (
+                Texture {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![0; 3],
+                },
+                "nif_texture_rgba",
+            ),
         ] {
-            assert!(render(
-                &basic,
-                top(),
-                &HashMap::from([("texture".into(), texture)]),
-                &AtomicBool::new(false)
-            )
-            .is_err());
+            assert_eq!(
+                render(
+                    &basic,
+                    top(),
+                    &HashMap::from([("textures/texture.dds".into(), texture)]),
+                    &AtomicBool::new(false)
+                )
+                .unwrap_err(),
+                t(error)
+            );
         }
         let large = HashMap::from([
             (
-                "a".into(),
+                "textures/a.dds".into(),
                 Texture {
                     width: 4096,
                     height: 2049,
@@ -1070,7 +1600,7 @@ mod tests {
                 },
             ),
             (
-                "b".into(),
+                "textures/b.dds".into(),
                 Texture {
                     width: 4096,
                     height: 2049,
@@ -1084,7 +1614,7 @@ mod tests {
         let too_many = (0..=MAX_MESHES)
             .map(|i| {
                 (
-                    format!("texture{i}"),
+                    format!("textures/texture{i}.dds"),
                     Texture {
                         width: 1,
                         height: 1,

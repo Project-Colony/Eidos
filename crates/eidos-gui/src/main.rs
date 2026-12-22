@@ -50,6 +50,7 @@ mod i18n;
 mod installers;
 mod message;
 mod modinfo;
+mod nif_orbit;
 mod nif_preview;
 mod nif_render;
 mod notify;
