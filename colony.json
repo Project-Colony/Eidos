@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/Project-Colony/Project-Colony-Resources/main/generated/colony.schema.json",
   "name": "Eidos",
-  "category": "system"
+  "category": "system",
+  "icon": "assets/brand/png/eidos-icon-256-on-dark.png"
 }
