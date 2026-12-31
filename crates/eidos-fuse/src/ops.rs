@@ -84,7 +84,7 @@ impl Eidos {
 }
 
 impl Filesystem for Eidos {
-    fn destroy(&mut self) {
+    fn destroy(&self) {
         if let Err(e) = self.finish_projected_times() {
             eprintln!("eidos-fuse: {e}");
         }
