@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.25.1](https://github.com/Project-Colony/Eidos/compare/v1.25.0...v1.25.1) (2026-12-31)
+
+
+### Fixes
+
+* **deps:** bump fuser from 0.19.0 to 0.20.0 ([#174](https://github.com/Project-Colony/Eidos/issues/174)) ([78215cc](https://github.com/Project-Colony/Eidos/commit/78215ccc23d2647fdb61e5bd65647ff483719adc))
+* **deps:** bump the cargo-minor group with 25 updates ([#170](https://github.com/Project-Colony/Eidos/issues/170)) ([4381968](https://github.com/Project-Colony/Eidos/commit/4381968d0927cb6c64a7f00273dacf398a0d17e1))
+* **deps:** update zbus and zvariant for three security advisories ([#173](https://github.com/Project-Colony/Eidos/issues/173)) ([9c9dccc](https://github.com/Project-Colony/Eidos/commit/9c9dccc4b1860f28a51ef01c3fdc0b030207874f))
+
 ## [1.25.0](https://github.com/Project-Colony/Eidos/compare/v1.24.3...v1.25.0) (2026-12-22)
 
 
