@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.25.2](https://github.com/Project-Colony/Eidos/compare/v1.25.1...v1.25.2) (2027-01-01)
+
+
+### Fixes
+
+* **deps:** bump smallvec from 1.16.6 to 1.16.8 ([#178](https://github.com/Project-Colony/Eidos/issues/178)) ([e60750a](https://github.com/Project-Colony/Eidos/commit/e60750aef9812e86e56ce4e3e042e2202e3b9a14))
+* **deps:** bump the cargo-minor group with 10 updates ([#176](https://github.com/Project-Colony/Eidos/issues/176)) ([56d81bc](https://github.com/Project-Colony/Eidos/commit/56d81bce596db0dc73b538dd61fdbd31cf028676))
+* **deps:** bump zbus_macros from 5.19.2 to 5.19.3 ([#180](https://github.com/Project-Colony/Eidos/issues/180)) ([022e99e](https://github.com/Project-Colony/Eidos/commit/022e99e71637a223eb10cf6269ecb43010a707bc))
+
 ## [1.25.1](https://github.com/Project-Colony/Eidos/compare/v1.25.0...v1.25.1) (2026-12-31)
 
 
